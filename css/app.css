@@ -98,7 +98,7 @@ html:not(.no-crt) .glowtxt{text-shadow:var(--glow);}
 .nav-foot{margin-top:auto;padding:12px 10px 4px;font-family:var(--mono);font-size:.64rem;color:var(--muted);line-height:1.6;}
 
 /* main */
-#main{grid-area:main;overflow-y:auto;overflow-x:hidden;padding:18px 20px calc(40px + var(--safe-b));-webkit-overflow-scrolling:touch;}
+#main{grid-area:main;min-height:0;overflow-y:auto;overflow-x:hidden;padding:18px 20px calc(40px + var(--safe-b));-webkit-overflow-scrolling:touch;}
 .page-h{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;}
 .page-h h1{font-size:1.45rem;font-weight:600;letter-spacing:-.01em;}
 .page-h .code{font-family:var(--mono);font-size:.68rem;letter-spacing:.16em;color:var(--accent);text-transform:uppercase;margin-bottom:2px;}
@@ -182,6 +182,11 @@ input[type=range]{accent-color:var(--accent);}
 .fac{display:flex;flex-direction:column;gap:8px;}
 .fac .top{display:flex;align-items:flex-start;gap:10px;}
 .fac .nm{font-weight:600;font-size:.98rem;}
+.fac .top .tt{flex:1;min-width:0;overflow-wrap:anywhere;}
+.tierbadge{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:6px;padding:3px 9px;border-radius:6px;font-family:var(--mono);font-size:.7rem;line-height:1.35;letter-spacing:.04em;color:var(--yellow);border:1px solid color-mix(in srgb,var(--yellow) 45%,transparent);background:color-mix(in srgb,var(--yellow) 9%,transparent);max-width:100%;}
+.tierbadge svg{width:11px;height:11px;flex:none;}
+.tierbadge span{color:var(--muted);}
+.tierbadge span::before{content:"· ";}
 .fac .own{font-family:var(--mono);font-size:1.25rem;font-weight:600;margin-left:auto;line-height:1;}
 .fac .own small{font-size:.62rem;color:var(--muted);display:block;text-align:right;letter-spacing:.1em;}
 .fac .io{display:flex;flex-wrap:wrap;gap:4px 12px;font-family:var(--mono);font-size:.74rem;}
@@ -232,7 +237,8 @@ input[type=range]{accent-color:var(--accent);}
 .tbl td.n{font-family:var(--mono);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
 .tbl th.n{text-align:right;}
 .tbl tr:hover td{background:color-mix(in srgb,var(--raised) 60%,transparent);}
-.tblwrap{overflow-x:auto;}
+.tblwrap{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x pan-y;}
+.tblwrap .tbl{min-width:640px;}
 
 /* manual action buttons on the bench */
 .bench{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;}

@@ -403,7 +403,7 @@ PAGE_R.research = {
 function techCard(t) {
   const done = !!S.techs[t.id], vis = techVisible(t), tg = t.target ? TGT[t.target] : null;
   return `<div class="panel fac" ${done ? 'style="opacity:.6"' : ""}>
-    <div class="top"><div><div class="nm">${t.name}</div>${tg ? `<div class="mono tiny acc">${tg.cls}</div>` : ""}</div>${t.unlocksTier ? `<span class="stage review" style="margin-left:auto">→ Tier ${t.unlocksTier}</span>` : ""}</div>
+    <div class="top"><div class="tt"><div class="nm">${t.name}</div>${tg ? `<div class="mono tiny acc">${tg.cls}</div>` : ""}${t.unlocksTier ? `<div class="tierbadge"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h7M6 3l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Unlocks Tier ${t.unlocksTier}<span>${TIERS[t.unlocksTier - 1].name}</span></div>` : ""}</div></div>
     <div class="desc">${t.desc}</div>
     ${tg ? `<div class="io"><span class="good">eff ~${tg.eff}</span><span class="acc">safety ~${tg.safe}</span><span class="warn">misuse ~${tg.abuse}</span><span class="muted">onset ${tg.onset < 1 ? "days" : tg.onset + " wk"}</span></div>
       <div class="desc tiny">For: ${tg.conds.map(c => COND[c].short).join(", ")}</div>` : ""}
