@@ -229,6 +229,10 @@ const ACT = {
   "modal-close"() { closeModal(); },
   "menu-continue"() { continueGame(); },
   musicskip() { musicSkip(); },
+  async musicclear() {
+    if (!MUSIC.localCount) return;
+    if (!(await confirmBox("Remove music from this device?", `The ${MUSIC.localCount} tracks added on this device are deleted from it. Music in the game's music folder isn't affected.`, "Remove", true))) return;
+    await devClear(); toast("Music", "Removed the music stored on this device."); },
   async musicrefresh() { await musicRefresh(); toast("Music", (MUSIC.list || []).length + " tracks found."); },
   "menu-quit"() { saveAndQuit(); },
   "menu-unquit"() { MENU.quit = null; renderMenu(); },
@@ -292,6 +296,12 @@ document.addEventListener("change", ev => {
   else if (k === "vol") { PREFS.vol = +el.value; savePrefs(); applyPrefs(); sfx("tick"); }
   else if (k === "csort") { UI.csort = el.value; renderPage(true); sfx("tick"); }
   else if (k === "ambVol") { PREFS.ambVol = +el.value; savePrefs(); ambLevel(); }
+  else if (k === "musicfiles") {
+    const files = el.files; if (!files || !files.length) return;
+    ensureAudio(); toast("Music", `Adding ${files.length} file${files.length === 1 ? "" : "s"}…`);
+    devAdd(files).then(r => { el.value = ""; toast("Music", `${r.added ? `${r.added} track${r.added === 1 ? "" : "s"} added to this device.` : "Those tracks are already on this device."}${r.skipped ? ` ${r.skipped} file${r.skipped === 1 ? " wasn't" : "s weren't"} audio.` : ""}`); sfx("save"); if (MUSIC.live && !MUSIC.cur) musicPlayNext(); })
+      .catch(() => toast("Music", "Couldn't save the music on this device.", "bad"));
+  }
   else if (k === "musicVol") { PREFS.musicVol = +el.value; savePrefs(); musicLevel(); }
 });
 document.addEventListener("input", ev => {

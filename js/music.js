@@ -52,8 +52,71 @@ async function musicLoadList(force) {
     try { localStorage.setItem(MUSIC_CACHE, JSON.stringify({ t: Date.now(), files })); } catch (e) {}
     return files;
   })();
-  try { MUSIC.list = await MUSIC.loading; } finally { MUSIC.loading = null; }
+  let repo = [];
+  try { repo = await MUSIC.loading; } finally { MUSIC.loading = null; }
+  /* plus any tracks added from this device */
+  const dev = await devAll().catch(() => []), local = dev.map(t => "local:" + t.id);
+  MUSIC.repoCount = repo.length; MUSIC.localCount = local.length; MUSIC.localBytes = dev.reduce((n, t) => n + (t.size || 0), 0);
+  MUSIC.list = repo.concat(local);
   return MUSIC.list;
+}
+
+/* ---------- music kept on this device ----------
+   Tracks picked from the device (on iPad: from the Files app) are stored in this browser's own storage
+   (IndexedDB) and never uploaded anywhere. On iPhone and iPad a home-screen app has its own storage,
+   separate from Safari, so add them from inside the app you play in. */
+let DEV_DB = null;
+function devDB() {
+  if (DEV_DB) return DEV_DB;
+  DEV_DB = new Promise((res, rej) => {
+    const r = indexedDB.open("synapse-music", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("tracks", { keyPath: "id" });
+    r.onsuccess = () => res(r.result); r.onerror = () => { DEV_DB = null; rej(r.error); };
+  });
+  return DEV_DB;
+}
+function devTx(mode, fn) {
+  return devDB().then(db => new Promise((res, rej) => {
+    const tx = db.transaction("tracks", mode), st = tx.objectStore("tracks"); let out;
+    const q = fn(st); if (q) q.onsuccess = () => { out = q.result; };
+    tx.oncomplete = () => res(out); tx.onerror = tx.onabort = () => rej(tx.error);
+  }));
+}
+/* metadata only (no audio), for counting */
+function devAll() {
+  return devDB().then(db => new Promise((res, rej) => {
+    const out = [], q = db.transaction("tracks").objectStore("tracks").openCursor();
+    q.onsuccess = () => { const c = q.result; if (!c) return res(out); out.push({ id: c.value.id, size: c.value.size, name: c.value.name }); c.continue(); };
+    q.onerror = () => rej(q.error);
+  }));
+}
+const devGet = id => devTx("readonly", st => st.get(id));
+async function devAdd(files) {
+  const list = [...files].filter(f => /^audio\//.test(f.type) || MUSIC_EXT.test(f.name));
+  const have = await devAll().catch(() => []);
+  const seen = new Set(have.map(t => t.name + "|" + t.size));   /* adding the same files twice keeps one copy */
+  let added = 0, i = 0;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  for (const f of list) {
+    i++; MUSIC.status = `Adding tracks… ${i} of ${list.length}`;
+    if (seen.has(f.name + "|" + f.size)) continue;
+    seen.add(f.name + "|" + f.size);
+    try {
+      /* stored as raw bytes, which every version of Safari keeps reliably */
+      const buf = await f.arrayBuffer();
+      await devTx("readwrite", st => st.put({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: f.name, type: f.type || "audio/mpeg", size: f.size, added: Date.now(), data: buf }));
+      added++;
+    } catch (e) { MUSIC.status = "This device ran out of space for music."; break; }
+  }
+  if (MUSIC.status.startsWith("Adding")) MUSIC.status = "";
+  await musicLoadList();
+  return { added, skipped: files.length - list.length };
+}
+async function devClear() { await devTx("readwrite", st => st.clear()); if (MUSIC.cur && MUSIC.cur.startsWith("local:")) { MUSIC.cur = null; if (MUSIC.el) MUSIC.el.pause(); } await musicLoadList(); if (MUSIC.live && !MUSIC.cur) musicPlayNext(); }
+function devLabel() {
+  if (MUSIC.list === null) return "…";
+  const n = MUSIC.localCount || 0;
+  return n ? `${n} track${n === 1 ? "" : "s"} · ${(MUSIC.localBytes / 1048576).toFixed(MUSIC.localBytes < 1e7 ? 1 : 0)} MB` : "None yet";
 }
 
 /* ---------- shuffle without repeats ---------- */
@@ -122,11 +185,21 @@ function musicFade(to, secs) {
   const g = MUSIC.gain.gain, now = AC.currentTime;
   g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(to, now + secs);
 }
-function musicPlayNext() {
+let MUSIC_URL = null;
+async function musicPlayNext() {
   const t = nextTrack(); if (!t) return;
   const el = musicEl();
   MUSIC.cur = t;
-  el.src = MUSIC_DIR + encodeURIComponent(t);
+  let src = MUSIC_DIR + encodeURIComponent(t);
+  if (t.startsWith("local:")) {
+    const rec = await devGet(t.slice(6)).catch(() => null);
+    if (MUSIC.cur !== t) return;                                  /* skipped while loading */
+    if (!rec) { MUSIC.cur = null; if (MUSIC.live) setTimeout(musicPlayNext, 50); return; }
+    if (MUSIC_URL) URL.revokeObjectURL(MUSIC_URL);
+    src = MUSIC_URL = URL.createObjectURL(new Blob([rec.data], { type: rec.type }));
+  }
+  if (!MUSIC.live) { MUSIC.cur = null; return; }
+  el.src = src;
   musicFade(0, .01);
   const p = el.play();
   if (p && p.catch) p.catch(() => { MUSIC.status = "Tap anywhere to start the music."; });
@@ -166,7 +239,7 @@ function musicNow() {
   if (!PREFS.music) return "Music is off";
   if (MUSIC.status) return MUSIC.status;
   if (!MUSIC.list) return "Looking for music…";
-  if (!MUSIC.list.length) return "No tracks yet: upload audio files to the music folder";
+  if (!MUSIC.list.length) return "No tracks yet";
   /* track names are never shown in the game */
   return MUSIC.cur ? `Playing · ${MUSIC.list.length} track${MUSIC.list.length === 1 ? "" : "s"} in the shuffle` : "Paused";
 }
