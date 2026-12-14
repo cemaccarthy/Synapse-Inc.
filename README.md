@@ -40,6 +40,8 @@ The save is one JSON file (`synapse-inc/save.json` by default) committed every 1
 - **Real medications:** a formulary of 89 psychiatric medicines (including dextroamphetamine, ketamine, clonazepam, escitalopram, lorazepam, aripiprazole and zopiclone) with class, mechanism, main uses and US schedule. They are your market comparators and the generics you can license. Some get a second life through repurposing (ketamine for TRD, prazosin for PTSD and others). Your own novel compounds are fictional (SX-014 and so on).
 - **Patent clock:** about 20 game years of exclusivity (around 2 hours of play), then generic erosion, so you have to keep innovating.
 - **Brand names:** when one of your drugs is approved you choose the brand name it's sold under (a suggestion is filled in). It's shown after the generic name in brackets, e.g. *zuvoxetine (Serenova)*. Rename it any time from **Market → Rename**.
+- **Medicine cards:** every approved drug becomes a collectible card with its own tablet design (shape, colour, imprint, score line), graded Common, Uncommon, Rare, Epic or Legendary from its efficacy, safety and abuse risk. Cards are kept across Paradigm Shifts with each drug's lifetime revenue, patient outcomes and peak share. Find them under **Collection**.
+- **Timeline:** Records → Timeline lists every approval, failed trial, scandal, withdrawal, new tier and Paradigm Shift in order, by era and year.
 - **Ethics vs profit:** 12 policy switches. Corner-cutting raises profit and speed, but brings post-market safety events, lawsuits, whistle-blowers, scandals and recalls. Patient outcomes drive prestige, so the good path is the strong one in the long run.
 - **Prestige:** a Paradigm Shift moves psychiatry into a new era (Monoamine → Glutamate → Neurocircuit → …) and awards Scientific Legacy for 13 permanent upgrade lines. There are also 11 endless research lines and over 100 achievements.
 
@@ -49,6 +51,7 @@ The save is one JSON file (`synapse-inc/save.json` by default) committed every 1
 - **44 themes**, the same set as mdnotes: 22 dark, 20 light, and 2 CRT terminal themes with scanlines.
 - Switches throughout: facility lines on/off, auto-advance per candidate, auto-screening, policies and settings.
 - **Sound effects modelled on real objects:** micropipette plunger and drop, a glass vial in a rack, a lab timer bell, a centrifuge spinning up, a rubber stamp and brass bell for approvals, a service bell for incidents, crumpled paper and a gavel for scandals, and a singing bowl for a Paradigm Shift.
+- **Lab ambience** (switchable, with its own level): ventilation, the fume hood, a fridge compressor cycling on and off, keyboards, glassware, pipettes, centrifuge runs, liquid-handling robots, server fans, plant pumps, an MRI down the corridor, footsteps and doors. It grows with the facilities you build and only plays while you're playing.
 - **Plays alongside other audio:** on iPhone/iPad the audio session is set to *ambient*, so a video or music that's already playing keeps going with the game's sounds on top (toggle in Settings → Sound).
 
 ## Files

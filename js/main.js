@@ -27,6 +27,7 @@ function showMenu() {
   renderMenu();
   $("menu").hidden = false;
   $("app").setAttribute("aria-hidden", "true");
+  ambSync();
 }
 function renderMenu() {
   const local = loadLocal(), linked = ghLinked(), have = !!(S || (local && local.state));
@@ -82,7 +83,7 @@ function quitScreen() {
 async function saveAndQuit() {
   ensureAudio();
   MENU.quit = { state: "saving", msg: "Saving…" }; renderMenu();
-  RUNNING = false;
+  RUNNING = false; ambSync();
   let ok = true, msg;
   if (S) saveLocal();
   if (ghLinked() && S) {
@@ -120,6 +121,7 @@ function startPlaying() {
   LEFT = false;
   renderChrome(); renderPage(true);
   RUNNING = true; LAST = performance.now(); EV_SEEN = S.eventsSeen;
+  ambSync();
   sfx("centrifuge");
   if (S.events.length && PREFS.autoOpenInc) openIncident(S.events[0]);
 }
@@ -156,20 +158,6 @@ function openIncident(e) {
 }
 
 /* ---------- actions ---------- */
-/* ---------- brand names ---------- */
-let BRAND_EDIT = null;
-function openBrand(c, first) {
-  BRAND_EDIT = c.id;
-  const cd = COND[c.cond];
-  openModal(`<div class="mcode">${first ? "Approved" : "Brand name"} · ${esc(c.code)}</div>
-    <h2>${first ? "Name your new medicine" : "Rename " + esc(c.name)}</h2>
-    <p class="desc" style="margin:8px 0 12px">${first ? `<b>${esc(c.name)}</b> has been approved for ${cd.name}. ` : ""}Choose the brand name it's sold under. It appears in brackets after the generic name, for example <span class="mono">${esc(c.name)} (${esc(c.brand || "Brand")})</span>.</p>
-    <input class="inp" id="brandIn" maxlength="24" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(c.brand || genBrand())}">
-    <div class="tiny bad" id="brandErr" style="min-height:1.2em;margin-top:4px"></div>
-    <div class="row end" style="margin-top:6px"><button class="btn ghost" data-act="brand-sug">Suggest another</button><button class="btn pri" data-act="brand-save">${first ? "Launch" : "Save"}</button></div>`,
-    false, () => { const x = S && S.cands.find(y => y.id === BRAND_EDIT); if (x && x.brandPending) { x.brandPending = false; logMsg(`${x.name} launched under the brand name ${x.brand}.`, "great"); renderPage(true); } BRAND_EDIT = null; });
-  setTimeout(() => { const i = $("brandIn"); if (i) { i.focus(); i.select(); } }, 60);
-}
 const ACT = {
   nav(el, a) { if (el.dataset.rtab) UI.rectab = el.dataset.rtab; if (el.dataset.pf) UI.pfilter = el.dataset.pf; if (el.dataset.rt) UI.rtab = el.dataset.rt; if (el.dataset.stab) UI.stab = el.dataset.stab; closeModal(); go(a); },
   fac(el, a) { UI.fac = a; go("facilities"); },
@@ -203,19 +191,6 @@ const ACT = {
     if (PREFS.confirm && !(await confirmBox(`Discontinue ${c.code}?`, `The programme ends for good. ${c.running ? "You get back 30% of the unspent stage budget." : ""}`, "Discontinue", true))) return;
     terminate(c); sfx("fail"); renderPage(true); },
   cleararchive() { S.cands = S.cands.filter(c => !["failed","terminated","withdrawn"].includes(c.stage)); sfx("close"); renderPage(true); },
-  brand(el, a) { const c = S.cands.find(x => x.id === a); if (c) openBrand(c, false); },
-  "brand-sug"() { const i = $("brandIn"); if (i) { i.value = genBrand(); i.focus(); } sfx("tick"); },
-  "brand-save"() {
-    const c = S.cands.find(x => x.id === BRAND_EDIT), i = $("brandIn"); if (!c || !i) return;
-    const v = cleanBrand(i.value);
-    if (!v) { sfx("error"); i.focus(); $("brandErr").textContent = "Type a brand name, or tap Suggest another."; return; }
-    if (S.cands.some(x => x !== c && (x.brand || "").toLowerCase() === v.toLowerCase())) { sfx("error"); $("brandErr").textContent = "You already sell a medicine under that name."; return; }
-    const first = c.brandPending, old = c.brand;
-    c.brand = v; c.brandPending = false;
-    if (first) logMsg(`${c.name} launched under the brand name ${v}.`, "great");
-    else if (old !== v) logMsg(`${c.name} rebranded from ${old || "—"} to ${v}.`, "");
-    sfx("pen"); closeModal(); renderPage(true);
-  },
   xr(el, a) { const c = S.cands.find(x => x.id === a); if (c && reformulate(c)) { sfx("approve"); renderPage(true); } else sfx("error"); },
   async withdraw(el, a) { const c = S.cands.find(x => x.id === a); if (!c) return;
     if (PREFS.confirm && !(await confirmBox(`Withdraw ${drugLabel(c)}?`, "Patients are switched to other treatments and sales stop for good.", "Withdraw", true))) return;
@@ -260,6 +235,7 @@ const ACT = {
   "menu-themes"() { ensureAudio(); const grp = (g, t) => `<div class="sect"><h2>${t}</h2></div><div class="theme-grid">${THEMES.filter(x => x.group === g).map(x => `<button class="theme-card ${PREFS.theme === x.id ? "on" : ""}" data-act="theme" data-arg="${x.id}"><span class="dots">${x.dots.map(c => `<i style="background:${c}"></i>`).join("")}</span><span class="tn">${x.name}</span></button>`).join("")}</div>`;
     openModal(`<div class="mcode">Appearance</div><h2>Themes</h2>${grp("dark", "Dark")}${grp("crt", "Terminal")}${grp("light", "Light")}<div class="row end" style="margin-top:14px"><button class="btn pri" data-act="modal-close">Done</button></div>`, true); }
 };
+Object.assign(ACT, CARD_ACT);
 async function linkRepo(inMenu) {
   const msg = t => { const m = $("ghMsg"); if (m) m.textContent = t; };
   const raw = ($("ghRepo").value || "").trim().replace(/\.git$/, "").replace(/^https?:\/\/github\.com\//i, "").replace(/^\/+|\/+$/g, "");
@@ -312,10 +288,13 @@ document.addEventListener("change", ev => {
   else if (k === "scrC") { UI.scrC = el.value; renderPage(true); sfx("tick"); }
   else if (k === "font") { PREFS.font = el.value; savePrefs(); applyPrefs(); sfx("tick"); }
   else if (k === "vol") { PREFS.vol = +el.value; savePrefs(); applyPrefs(); sfx("tick"); }
+  else if (k === "csort") { UI.csort = el.value; renderPage(true); sfx("tick"); }
+  else if (k === "ambVol") { PREFS.ambVol = +el.value; savePrefs(); ambLevel(); }
 });
 document.addEventListener("input", ev => {
   const el = ev.target;
   if (el.dataset.chg === "vol") { PREFS.vol = +el.value; setVolume(PREFS.vol); }
+  if (el.dataset.chg === "ambVol") { PREFS.ambVol = +el.value; ambLevel(); }
   if (el.dataset.filter) {
     const q = el.value.trim().toLowerCase(), tbl = document.querySelector(el.dataset.filter);
     if (tbl) tbl.querySelectorAll("tr[data-s]").forEach(r => { r.style.display = !q || r.dataset.s.includes(q) ? "" : "none"; });

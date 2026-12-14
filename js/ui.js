@@ -12,7 +12,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&am
 /* ---------- preferences (this device) ---------- */
 const PREF_KEY = "synapse.prefs";
 const PREF_DEF = { theme: "midnight", crt: true, font: "plex", scale: 1, reduce: false, grid: true, corners: true,
-  sound: true, vol: 0.8, mix: true, clickSounds: true, notation: "standard", toasts: true, buyN: 1, confirm: true, autoResolve: false, autoOpenInc: true };
+  sound: true, vol: 0.8, mix: true, clickSounds: true, ambience: true, ambVol: 0.6, notation: "standard", toasts: true, buyN: 1, confirm: true, autoResolve: false, autoOpenInc: true };
 let PREFS = (() => { try { return Object.assign({}, PREF_DEF, JSON.parse(localStorage.getItem(PREF_KEY) || "{}")); } catch (e) { return { ...PREF_DEF }; } })();
 function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(PREFS)); } catch (e) {} }
 function applyPrefs() {
@@ -28,6 +28,7 @@ function applyPrefs() {
   h.style.setProperty("--scale", PREFS.scale);
   AUDIO.on = !!PREFS.sound; AUDIO.mix = !!PREFS.mix; setVolume(PREFS.vol); setAudioSession();
   NOTATION = PREFS.notation;
+  if (typeof ambSync === "function") { ambSync(); ambLevel(); }
   const bg = getComputedStyle(h).getPropertyValue("--bg").trim();
   const m = $("metaTheme"); if (m && bg) m.setAttribute("content", bg);
 }
@@ -60,6 +61,7 @@ const CB = new Binder("c"), PB = new Binder("p");
 /* ---------- icons ---------- */
 const I = (d, extra) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" ${extra || ""}>${d}</svg>`;
 const ICON = {
+  cards: I('<rect x="3.5" y="6" width="11" height="15" rx="2" transform="rotate(-8 9 13.5)"/><rect x="9.5" y="3" width="11" height="15" rx="2"/><path d="M13 9.5h4.5M13 12.5h3"/>'),
   power: I('<path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>'),
   grid: I('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
   flask: I('<path d="M9 3h6M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7.5 14h9"/>'),
@@ -163,6 +165,7 @@ const PAGES = [
   { id: "pipeline",   name: "Pipeline",    icon: "pipeline", grp: "Development", ok: () => S.tier >= 2, lock: "T2", badge: () => S.cands.filter(c => !c.running && c.stage !== "lead" && NEXT[c.stage] && NEXT[c.stage] !== "market" && !["failed","terminated","withdrawn","market"].includes(c.stage)).length },
   { id: "market",     name: "Market",      icon: "chart",    grp: "Commercial",  ok: () => S.tier >= 4, lock: "T4" },
   { id: "generics",   name: "Generics",    icon: "pill",     grp: "Commercial",  ok: () => S.tier >= 4, lock: "T4" },
+  { id: "collection", name: "Collection",  icon: "cards",    grp: "Commercial",  ok: () => S.tier >= 4 || Object.keys(S.cards).length > 0, lock: "T4" },
   { id: "corporate",  name: "Corporate",   icon: "building", grp: "Commercial",  ok: () => S.tier >= 5, lock: "T5" },
   { id: "operations", name: "Operations",  icon: "shield",   grp: "Company",     ok: () => S.tier >= 3, lock: "T3", badge: () => S.events.length },
   { id: "legacy",     name: "Legacy",      icon: "star",     grp: "Company",     ok: () => S.tier >= 6 || S.shifts > 0 || S.legacy > 0, lock: "T6" },
@@ -537,7 +540,7 @@ PAGE_R.market = {
         <td>${COND[c.cond].short}</td><td class="n">${PB.t(() => ((LAST_ECON.drugs[c.id] || {}).share * 100 || 0).toFixed(1) + "%")}</td>
         <td class="n">${PB.t(() => fmt$((LAST_ECON.drugs[c.id] || {}).rev * LAST_ECON.supply || 0) + "/s")}</td><td class="n">${PB.t(() => fmtN((LAST_ECON.drugs[c.id] || {}).out * LAST_ECON.supply || 0) + "/s")}</td>
         <td style="min-width:130px"><div class="tiny mono">${PB.t(() => patentLeft(c))}</div><div class="prog" style="margin-top:4px"><i${PB.a(el => { const tot = patentEnd(c) - c.patentDay; el.style.width = Math.max(0, Math.min(100, (patentEnd(c) - S.day) / tot * 100)) + "%"; el.style.background = S.day > patentEnd(c) ? "var(--red)" : ""; })}></i></div></td>
-        <td><div class="row" style="flex-wrap:nowrap">${has("t_lifecycle") && !c.er ? `<button class="btn sm" data-act="xr" data-arg="${c.id}" title="Extended-release reformulation: +5 years"${affordBtn(PB, () => erCost(c))}>XR ${PB.t(() => fmt$(erCost(c).funding))}</button>` : ""}<button class="btn sm ghost" data-act="brand" data-arg="${c.id}" title="Change the brand name">Rename</button><button class="btn sm ghost dng" data-act="withdraw" data-arg="${c.id}">Withdraw</button></div></td></tr>`).join("")}</table></div>`;
+        <td><div class="row" style="flex-wrap:nowrap">${has("t_lifecycle") && !c.er ? `<button class="btn sm" data-act="xr" data-arg="${c.id}" title="Extended-release reformulation: +5 years"${affordBtn(PB, () => erCost(c))}>XR ${PB.t(() => fmt$(erCost(c).funding))}</button>` : ""}<button class="btn sm ghost" data-act="brand" data-arg="${c.id}" title="Brand name and tablet design">Brand &amp; tablet</button><button class="btn sm ghost dng" data-act="withdraw" data-arg="${c.id}">Withdraw</button></div></td></tr>`).join("")}</table></div>`;
     h += sect("Regions") + `<div class="grid g3">${REGIONS.filter(r => r.tier <= S.tier).map(r => `<div class="panel fac">
       <div class="top"><div><div class="nm">${r.name}</div><div class="desc">${r.desc}</div></div>${S.regions[r.id] ? `<span class="stage market" style="margin-left:auto">Active</span>` : ""}</div>
       <div class="io"><span class="acc">×${r.mult} market</span>${r.lmic ? '<span class="warn">lower-income</span>' : ""}</div>
@@ -654,9 +657,9 @@ PAGE_R.legacy = {
 
 /* ===== Records ===== */
 PAGE_R.records = {
-  sig: () => [UI.rectab, Object.keys(S.ach).length, UI.rectab === "log" ? S.log.length && S.log[0].t : 0].join("|"),
+  sig: () => [UI.rectab, Object.keys(S.ach).length, UI.rectab === "log" ? S.log.length && S.log[0].t : 0, UI.rectab === "tl" ? [S.history.length, UI.tlf, UI.tlN, CARD_VER].join() : 0].join("|"),
   render() {
-    let h = pageHead("REC-10 · Records", "Records", "", seg("rectab", [["ach", "Achievements"], ["stats", "Statistics"], ["log", "Lab notebook"]], UI.rectab));
+    let h = pageHead("REC-10 · Records", "Records", "", seg("rectab", [["ach", "Achievements"], ["stats", "Statistics"], ["tl", "Timeline"], ["log", "Lab notebook"]], UI.rectab));
     if (UI.rectab === "ach") {
       h += `<p class="desc" style="margin-bottom:10px">${achCount()} of ${ACH.length} unlocked. Each gives +1% to all production.</p><div class="grid g3">${ACH.map(a => `<div class="ach ${S.ach[a.id] ? "on" : ""}"><div class="ico">${S.ach[a.id] ? ICON.trophy.replace("<svg", '<svg style="width:17px;height:17px"') : ICON.lock.replace("<svg", '<svg style="width:15px;height:15px"')}</div><div><b>${a.name}</b><span>${a.desc}</span></div></div>`).join("")}</div>`;
     } else if (UI.rectab === "stats") {
@@ -670,7 +673,8 @@ PAGE_R.records = {
         ${row("Screening campaigns", () => fmtN(st.screened, 0))}${row("Drugs approved", () => st.approved)}${row("Trials failed", () => st.failed)}${row("Conditions served", () => Object.keys(st.condsServed).length + " / " + CONDITIONS.length)}
         ${row("Recalls", () => st.recalls)}${row("Scandals", () => st.scandals)}${row("Highest reputation", () => Math.round(st.maxRep || 0))}${row("Lifetime outcomes", () => fmtN(S.outcomesTotal))}</div>
         <div class="panel"><div class="ph"><span class="lbl">Produced (all time)</span></div>${RES_ORDER.filter(r => r !== "power").map(r => row(RESOURCES[r].name, () => fmtRes(r, st.produced[r] || 0))).join("")}</div></div>`;
-    } else h += `<div class="panel">${logHTML(250)}</div>`;
+    } else if (UI.rectab === "tl") h += timelineHTML();
+    else h += `<div class="panel">${logHTML(250)}</div>`;
     return h;
   }
 };
@@ -720,6 +724,8 @@ PAGE_R.settings = {
         ${row("Sound effects", "Real-object sounds: pipettes, glassware, lab timers, rubber stamps, service bells.", pref("sound"))}
         ${row("Play alongside other audio", "Keeps a video or music that's already playing going, with the game's sounds on top. On iPhone and iPad this follows the ring/silent switch.", pref("mix"))}
         ${row("Button and switch sounds", "", pref("clickSounds"))}
+        ${row("Lab ambience", "A quiet background of a working lab: ventilation, the fume hood, a fridge cycling, keyboards, glassware, centrifuges. It grows as you build, and only plays while you're playing.", pref("ambience"))}
+        ${row("Ambience level", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.ambVol}" data-chg="ambVol" style="width:160px">`)}
         ${row("Volume", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.vol}" data-chg="vol" style="width:160px">`)}
         ${row("Test", "", `<div class="row">${["pipette","buy","research","approve","alert","shift"].map(k => `<button class="btn sm" data-act="testsfx" data-arg="${k}">${k}</button>`).join("")}</div>`)}</div>`;
     } else if (UI.stab === "game") {
@@ -774,7 +780,8 @@ function helpHTML() {
     <li><b>R&amp;D</b>: research programmes unlock new lines and tiers. Unlock <b>receptor targets</b> to screen compounds.</li>
     <li><b>Discovery</b>: screening campaigns create candidates with hidden <span class="good">efficacy</span>, <span class="acc">safety</span> and <span class="warn">misuse potential</span>.</li>
     <li><b>Pipeline</b>: Preclinical → Phase I → II → III → Regulatory review. Each stage reveals more of the truth and might fail. Optimise leads, set auto-advance, or discontinue weak ones.</li>
-    <li><b>Market</b>: approved drugs earn revenue and outcomes until their patent expires (about 20 game years, roughly 2 hours of play). Keep inventing.</li>
+    <li><b>Market</b>: approved drugs earn revenue and outcomes until their patent expires (about 20 game years, roughly 2 hours of play). Keep inventing. When a drug is approved you name it and design its tablet.</li>
+    <li><b>Collection</b>: every approved medicine becomes a card, graded Common to Legendary, kept for good across eras. <b>Records → Timeline</b> lists every approval, failed trial, scandal and withdrawal.</li>
     <li><b>Operations</b>: your policies set reputation. Corner-cutting pays now and leads to scandals, lawsuits and recalls later.</li>
     <li><b>Legacy</b>: at Tier 6, declare a Paradigm Shift to start a new era with permanent bonuses. The game is built to be played for months.</li></ol>
     <p>One real second is one game day. Time only passes while the game is open: leaving takes you back to the start menu, and nothing runs while you're away.</p>

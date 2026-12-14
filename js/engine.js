@@ -97,7 +97,8 @@ function freshRun(keep) {
     runStats: { screened: 0, approved: 0 },
     legacy: k.legacy || 0, legacyUp, shifts: k.shifts || 0, legacyEarned: k.legacyEarned || 0,
     acq: [], acqDay: -1, shortage: 0, auto: { screen: false, screenTarget: null, screenCond: null, resolve: false },
-    eventsSeen: 0, msgFlags: {}
+    eventsSeen: 0, msgFlags: {},
+    history: k.history || [], cards: k.cards || {}, cardNo: k.cardNo || 0
   };
   /* Published Methods: keep the research of the first N tiers */
   const keepT = LEG.l_keeptech.eff(L("l_keeptech"));
@@ -111,13 +112,19 @@ function newGame() { S = freshRun(); logMsg("Synapse Inc. is incorporated. A ren
 
 /* bring an older or partial save up to date */
 function normalise(s) {
+  const oldSave = !Array.isArray(s.history);
   const d = freshRun();
   for (const k in d) if (s[k] === undefined) s[k] = d[k];
   for (const r of RES_ORDER) if (typeof s.res[r] !== "number" || !isFinite(s.res[r])) s.res[r] = 0;
   s.stats = Object.assign({ produced: {}, clicks: 0, screened: 0, approved: 0, failed: 0, recalls: 0, scandals: 0, condsServed: {}, maxRep: 0, shiftsAt: [] }, s.stats);
   s.auto = Object.assign({ screen: false, screenTarget: null, screenCond: null, resolve: false }, s.auto);
+  /* saves from before the timeline and the card collection */
+  if (oldSave) s.history = seedHistory(s);
+  if (!s.cards || typeof s.cards !== "object") s.cards = {};
+  if (typeof s.cardNo !== "number") s.cardNo = Object.keys(s.cards).length;
   /* saves from before brand names: give approved drugs one, and ask about the ones still on sale */
   for (const c of s.cands || []) if (c.name && !c.brand && (c.stage === "market" || c.stage === "withdrawn")) { c.brand = genBrand(s.cands); if (c.stage === "market") c.brandPending = true; }
+  for (const c of s.cands || []) if (c.name && (c.stage === "market" || c.stage === "withdrawn") && !s.cards[c.id]) { mintCard(c, s); if (c.stage === "withdrawn") s.cards[c.id].status = "withdrawn"; }
   return s;
 }
 
@@ -324,6 +331,63 @@ function genBrand(cands) {
 function cleanBrand(v) { return String(v || "").replace(/[()\[\]{}<>"]/g, "").replace(/\s+/g, " ").trim().slice(0, 24); }
 /* "generic (Brand)" */
 function drugLabel(c) { if (!c) return ""; const n = c.name || c.code; return c.brand ? `${n} (${c.brand})` : n; }
+
+/* ---------- timeline: every approval, failure, scandal, withdrawal and milestone, kept for good ---------- */
+const HIST_MAX = 800;
+let CARD_VER = 0;   /* bumped whenever a card changes, so the Collection page redraws */
+function hist(k, n, x, id) {
+  if (!S) return;
+  S.history.push({ k, n, x: x || "", d: Math.floor(S.day), e: S.shifts, t: Date.now(), id: id || null });
+  if (S.history.length > HIST_MAX) {
+    /* drop the oldest failure first; approvals, scandals and milestones are rarer and matter more */
+    const i = S.history.findIndex(h => h.k === "fail");
+    S.history.splice(i >= 0 ? i : 0, 1);
+  }
+}
+/* rebuild a timeline from the lab notebook for saves made before it existed */
+function seedHistory(s) {
+  const out = [], e = s.shifts || 0;
+  for (const l of (s.log || []).slice().reverse()) {
+    let m;
+    if ((m = l.m.match(/^APPROVED: (.+?) \((.+?)\) for (.+?)(?: · Schedule (\w+))?\.$/))) out.push({ k: "approve", n: `${m[1]} approved`, x: m[3] + (m[4] ? " · Schedule " + m[4] : ""), d: l.d, e, t: l.t, id: null });
+    else if ((m = l.m.match(/^(\S+) failed (.+?): (.+?)\.( Results published\.)?$/))) out.push({ k: "fail", n: `${m[1]} failed ${m[2]}`, x: m[3][0].toUpperCase() + m[3].slice(1), d: l.d, e, t: l.t, id: null });
+    else if ((m = l.m.match(/^SCANDAL: (.+)$/))) out.push({ k: "scandal", n: "Scandal", x: m[1][0].toUpperCase() + m[1].slice(1), d: l.d, e, t: l.t, id: null });
+    else if ((m = l.m.match(/^(.+) was withdrawn from the market( by the regulator)?\.$/))) out.push({ k: "recall", n: `${m[1]} withdrawn`, x: m[2] ? "Ordered off the market by the regulator" : "Voluntary recall", d: l.d, e, t: l.t, id: null });
+    else if ((m = l.m.match(/^TIER (\d): (.+?)\. /))) out.push({ k: "tier", n: `Tier ${m[1]}: ${m[2]}`, x: "", d: l.d, e, t: l.t, id: null });
+  }
+  return out;
+}
+
+/* ---------- trading cards: one for every medicine you bring to market ---------- */
+const PILL_SHAPES = ["round", "oval", "caplet", "capsule", "softgel", "diamond", "triangle", "hexagon"];
+const PILL_COLORS = { white: "#f3f1ea", cream: "#eee0bd", yellow: "#f1cf4a", orange: "#ef9447", peach: "#f5c2a2", pink: "#f2a3bf", red: "#d4524e",
+  lavender: "#c3b2e9", purple: "#8b69c6", sky: "#a7d0f1", blue: "#3d7cd3", teal: "#4cb1a7", green: "#79c079", grey: "#b7bcc5", brown: "#a37350", black: "#2c2c30" };
+const GRADES = [["legendary", "Legendary", 32], ["epic", "Epic", 22], ["rare", "Rare", 13], ["uncommon", "Uncommon", 5], ["common", "Common", -1e9]];
+function cardScore(eff, safe, abuse, bar) { return (eff - bar) + (safe - 60) * .4 - Math.max(0, abuse - 20) * .3; }
+function gradeOf(score) { return GRADES.find(g => score >= g[2]); }
+function randomPill(c) {
+  const shape = pick(PILL_SHAPES), cols = Object.keys(PILL_COLORS);
+  const c1 = pick(["white", "white", "cream", "yellow", "orange", "peach", "pink", "lavender", "sky", "blue", "teal", "green"]);
+  let c2 = pick(cols); if (c2 === c1) c2 = "white";
+  const digits = (c.code.match(/\d+/) || ["1"])[0].slice(-2);
+  const imp = ((c.brand || c.name || "SYN").replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() + digits).slice(0, 6);
+  return { shape, c1, c2, imp, score: ["round", "oval", "caplet"].includes(shape) && Math.random() < .5 };
+}
+function mintCard(c, s) {
+  s = s || S;
+  if (s.cards[c.id]) return s.cards[c.id];
+  const mid = st => c.est && c.est[st] ? Math.round((c.est[st][0] + c.est[st][1]) / 2) : c.tr[st];
+  const eff = mid("eff"), safe = mid("safe"), abuse = mid("abuse");
+  const prev = Object.values(s.cards);
+  s.cardNo = (s.cardNo || 0) + 1;
+  const k = s.cards[c.id] = { id: c.id, no: s.cardNo, code: c.code, name: c.name, brand: c.brand || "", target: c.target, cond: c.cond, origin: c.origin || "screen",
+    era: s.shifts || 0, day: Math.floor(c.marketDay != null ? c.marketDay : s.day), made: Date.now(), eff, safe, abuse, sch: schedule(abuse), er: !!c.er,
+    grade: gradeOf(cardScore(eff, safe, abuse, COND[c.cond].bar))[0], first: !prev.some(p => p.target === c.target), rev: 0, out: 0, peak: 0, status: "market", pill: null };
+  k.pill = randomPill(c);
+  CARD_VER++;
+  return k;
+}
+function cardStatus(c, st) { const k = S && S.cards[c.id]; if (k) { k.status = st; CARD_VER++; } }
 function genName(c) {
   if (c.origin === "repurpose" && c.med) return MED[c.med].name;
   if (c.target === "bci") return "NeuroLoop " + c.code.split("-")[1];
@@ -349,6 +413,8 @@ function finishStage(c) {
       S.reputation = clamp(S.reputation + 2, 0, 100);
       const sch = schedule(c.tr.abuse);
       logMsg(`APPROVED: ${c.name} (${c.code}) for ${COND[c.cond].name}${sch ? " · Schedule " + sch.slice(1) : ""}.`, "great");
+      mintCard(c, S);
+      hist("approve", `${c.name} approved`, `${COND[c.cond].name} · ${TGT[c.target].cls}${sch ? " · Schedule " + sch.slice(1) : ""}`, c.id);
       sfxEvt("approve"); notify("Approved", `${c.name} for ${COND[c.cond].short}`);
       return;
     }
@@ -361,6 +427,7 @@ function finishStage(c) {
     S.res.data = Math.min(capOf("data"), S.res.data + refund.data);
     const why = st === "pc" ? "toxicology findings" : st === "p1" ? "safety and tolerability" : st === "p2" ? "efficacy no better than placebo" : st === "p3" ? "missed its primary endpoint" : "the regulator issued a complete response letter";
     logMsg(`${c.code} failed ${STAGE_NAME[st]}: ${why}.${S.policies.publish ? " Results published." : ""}`, "bad");
+    hist("fail", `${c.code} failed ${STAGE_NAME[st]}`, `${why[0].toUpperCase() + why.slice(1)} · ${COND[c.cond].name} · ${TGT[c.target].cls}`, c.id);
     sfxEvt("fail");
     if (st === "p3") S.msgFlags.p3fail = true;
   }
@@ -553,6 +620,8 @@ function tick(dt) {
   }
   res.power = supply - demand; RATES.power = 0;
   S.outcomes += out * dt; S.outcomesTotal += out * dt;
+  for (const id in drugs) { const k = S.cards[id]; if (!k) continue; const d = drugs[id];
+    k.rev += d.rev * supplyRatio * dt; k.out += d.out * supplyRatio * dt; if (d.share > k.peak) k.peak = d.share; }
   LAST_ECON = { drugs, gens, supply: supplyRatio, rev, out, powerSupply: supply, powerDemand: demand, powerEff: pEff, eff };
   /* 6. reputation drifts toward the target set by your conduct */
   const tgt = repTarget();
@@ -672,8 +741,9 @@ function resolveEvent(id, k) {
   const pv = has("t_pv") ? 0.6 : 1, sev = S.policies.dsmb ? 0.5 : 1, inc = fundIncome();
   const spend = v => { S.res.funding = Math.max(0, S.res.funding - v); };
   const rep = v => { S.reputation = clamp(S.reputation + v, 0, 100); };
-  const scandal = (why) => { S.stats.scandals++; rep(-20 * sev); spend(S.res.funding * 0.2 * sev); logMsg("SCANDAL: " + why, "bad"); sfxEvt("scandal"); };
-  const withdraw = (forced) => { if (c && c.stage === "market") { c.stage = "withdrawn"; S.stats.recalls++; logMsg(`${drugLabel(c)} was withdrawn from the market${forced ? " by the regulator" : ""}.`, "bad"); } };
+  const scandal = (why) => { S.stats.scandals++; rep(-20 * sev); spend(S.res.funding * 0.2 * sev); logMsg("SCANDAL: " + why, "bad"); hist("scandal", "Scandal", why[0].toUpperCase() + why.slice(1)); sfxEvt("scandal"); };
+  const withdraw = (forced) => { if (c && c.stage === "market") { c.stage = "withdrawn"; S.stats.recalls++; logMsg(`${drugLabel(c)} was withdrawn from the market${forced ? " by the regulator" : ""}.`, "bad");
+    hist("recall", `${drugLabel(c)} withdrawn`, forced ? "Ordered off the market by the regulator" : "Voluntary recall after a safety signal", c.id); cardStatus(c, "withdrawn"); } };
   switch (k) {
     case "label": spend(inc * 60 * pv); if (c) c.shareMod *= 0.9; rep(2); logMsg(`Label updated for ${c ? drugLabel(c) : "the drug"}.`, ""); break;
     case "study": S.res.data = Math.max(0, S.res.data - ((RATES.data || 0) * 240 + 1e3)); if (Math.random() < 0.6) logMsg("The safety study found no causal link. Signal closed.", "good"); else { if (c) c.shareMod *= 0.88; rep(-4); logMsg("The safety study confirmed the signal. Label updated.", "warn"); } break;
@@ -769,11 +839,13 @@ function paradigmShift() {
   if (!canShift()) return false;
   const gain = legacyGain();
   const keep = { created: S.created, playTime: S.playTime, outcomesTotal: S.outcomesTotal, ach: S.ach, stats: S.stats, legacy: S.legacy + gain,
-    legacyUp: S.legacyUp, shifts: S.shifts + 1, legacyEarned: S.legacyEarned + gain, techs: S.techs };
+    legacyUp: S.legacyUp, shifts: S.shifts + 1, legacyEarned: S.legacyEarned + gain, techs: S.techs,
+    history: S.history, cards: S.cards, cardNo: S.cardNo };
   keep.stats.shiftsAt = (keep.stats.shiftsAt || []).concat([Date.now()]);
   const era = ERAS[Math.min(keep.shifts, ERAS.length - 1)].name;
   S = freshRun(keep);
   logMsg(`PARADIGM SHIFT. Psychiatry enters the ${era}. +${gain} Scientific Legacy.`, "great");
+  hist("shift", `Paradigm Shift: the ${era}`, `+${gain} Scientific Legacy`);
   return gain;
 }
 function buyLegacy(id) {
@@ -851,7 +923,7 @@ function buyTech(id) {
   const t = TECH[id]; if (!t || S.techs[id] || !techVisible(t)) return false;
   if (!canAfford(t.cost)) return false;
   pay(t.cost); S.techs[id] = true;
-  if (t.unlocksTier) { S.tier = Math.max(S.tier, t.unlocksTier); logMsg(`TIER ${t.unlocksTier}: ${TIERS[t.unlocksTier - 1].name}. ${TIERS[t.unlocksTier - 1].desc}`, "great"); }
+  if (t.unlocksTier) { const up = t.unlocksTier > S.tier; S.tier = Math.max(S.tier, t.unlocksTier); logMsg(`TIER ${t.unlocksTier}: ${TIERS[t.unlocksTier - 1].name}. ${TIERS[t.unlocksTier - 1].desc}`, "great"); if (up) hist("tier", `Tier ${t.unlocksTier}: ${TIERS[t.unlocksTier - 1].name}`, TIERS[t.unlocksTier - 1].desc); }
   else logMsg(`Research complete: ${t.name}.`, "good");
   if (id === "t_connectome" && !(S.res.neural > 0)) S.res.neural = 5;
   return true;
@@ -887,10 +959,10 @@ function reformulate(c) {
   if (!has("t_lifecycle") || c.stage !== "market" || c.er) return false;
   const cost = { funding: drugRev(c) * 400 + 1e6, data: (RATES.data || 0) * 200 + 1e5 };
   if (!canAfford(cost)) return false;
-  pay(cost); c.er = true; logMsg(`${c.name} XR${c.brand ? " (" + c.brand + " XR)" : ""}: extended-release reformulation approved. +5 years of exclusivity.`, "good"); return true;
+  pay(cost); c.er = true; if (S.cards[c.id]) S.cards[c.id].er = true; logMsg(`${c.name} XR${c.brand ? " (" + c.brand + " XR)" : ""}: extended-release reformulation approved. +5 years of exclusivity.`, "good"); return true;
 }
 function erCost(c) { return { funding: drugRev(c) * 400 + 1e6, data: (RATES.data || 0) * 200 + 1e5 }; }
-function withdrawDrug(c) { if (c.stage !== "market") return; c.stage = "withdrawn"; logMsg(`${drugLabel(c)} was discontinued.`, ""); }
+function withdrawDrug(c) { if (c.stage !== "market") return; c.stage = "withdrawn"; logMsg(`${drugLabel(c)} was discontinued.`, ""); hist("recall", `${drugLabel(c)} discontinued`, "Taken off the market by Synapse Inc.", c.id); cardStatus(c, "withdrawn"); }
 function setPolicy(id, on) {
   const p = POL[id]; if (!p || !has(p.req)) return false;
   S.policies[id] = !!on; logMsg(`Policy ${on ? "adopted" : "ended"}: ${p.name}.`, p.good === on ? "good" : "warn"); return true;

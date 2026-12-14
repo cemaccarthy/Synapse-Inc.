@@ -46,13 +46,15 @@ function ensureAudio() {
 function setVolume(v) { AUDIO.vol = v; if (master) master.gain.value = v; }
 
 const arnd = (a, b) => a + Math.random() * (b - a);
-let BOOST = 1;
+let BOOST = 1, ROUTE_BUS = null, ROUTE_ROOM = null;
 function route(node, pan, send) {
   if (BOOST !== 1) { const b = AC.createGain(); b.gain.value = BOOST; node.connect(b); node = b; }
   let last = node;
   if (pan && AC.createStereoPanner) { const p = AC.createStereoPanner(); p.pan.value = pan; node.connect(p); last = p; }
-  last.connect(master);
-  if (room && send) { const g = AC.createGain(); g.gain.value = send; last.connect(g); g.connect(room); }
+  /* ambience (js/ambience.js) plays through its own bus and room so it has its own level */
+  last.connect(ROUTE_BUS || master);
+  const rm = ROUTE_BUS ? ROUTE_ROOM : room;
+  if (rm && send) { const g = AC.createGain(); g.gain.value = send; last.connect(g); g.connect(rm); }
 }
 /* a struck resonant body: partials = [ratio, amplitude, relative decay] */
 function body(f, partials, { gain = .1, decay = .3, when = 0, attack = .0015, pan = 0, send = .35 } = {}) {
