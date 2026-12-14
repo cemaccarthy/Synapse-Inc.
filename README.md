@@ -51,7 +51,8 @@ The save is one JSON file (`synapse-inc/save.json` by default) committed every 1
 - **44 themes**, the same set as mdnotes: 22 dark, 20 light, and 2 CRT terminal themes with scanlines.
 - Switches throughout: facility lines on/off, auto-advance per candidate, auto-screening, policies and settings.
 - **Sound effects modelled on real objects:** micropipette plunger and drop, a glass vial in a rack, a lab timer bell, a centrifuge spinning up, a rubber stamp and brass bell for approvals, a service bell for incidents, crumpled paper and a gavel for scandals, and a singing bowl for a Paradigm Shift.
-- **Lab ambience** (switchable, with its own level): ventilation, the fume hood, a fridge compressor cycling on and off, keyboards, glassware, pipettes, centrifuge runs, liquid-handling robots, server fans, plant pumps, an MRI down the corridor, footsteps and doors. It grows with the facilities you build and only plays while you're playing.
+- **Music:** put mp3 files in the `music/` folder of this repository (on github.com: **Add file → Upload files**) and the game plays them as background music. It finds them by itself, through GitHub's public API, or from `music/tracks.json` if that file exists. Tracks are shuffled and every track plays once before any repeats. The order carries over between visits. Music starts quiet, has its own switch and volume in **Settings → Sound** (with **Skip** and **Refresh**), and only plays while you're playing.
+- **Lightbulb hum** (switchable, with its own level): the faint hum of the lab's lights under the music.
 - **Plays alongside other audio:** on iPhone/iPad the audio session is set to *ambient*, so a video or music that's already playing keeps going with the game's sounds on top (toggle in Settings → Sound).
 
 ## Files

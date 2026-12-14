@@ -228,6 +228,8 @@ const ACT = {
   pause() { leave("pause"); LEFT = false; sfx("close"); },
   "modal-close"() { closeModal(); },
   "menu-continue"() { continueGame(); },
+  musicskip() { musicSkip(); },
+  async musicrefresh() { await musicRefresh(); toast("Music", (MUSIC.list || []).length + " tracks found."); },
   "menu-quit"() { saveAndQuit(); },
   "menu-unquit"() { MENU.quit = null; renderMenu(); },
   "menu-link"() { ensureAudio(); openModal(`<div class="mcode">Storage</div><h2>Link a GitHub repository</h2>${githubForm(true)}<div class="row end" style="margin-top:10px"><button class="btn ghost" data-act="modal-close">Close</button></div>`, true); },
@@ -290,11 +292,13 @@ document.addEventListener("change", ev => {
   else if (k === "vol") { PREFS.vol = +el.value; savePrefs(); applyPrefs(); sfx("tick"); }
   else if (k === "csort") { UI.csort = el.value; renderPage(true); sfx("tick"); }
   else if (k === "ambVol") { PREFS.ambVol = +el.value; savePrefs(); ambLevel(); }
+  else if (k === "musicVol") { PREFS.musicVol = +el.value; savePrefs(); musicLevel(); }
 });
 document.addEventListener("input", ev => {
   const el = ev.target;
   if (el.dataset.chg === "vol") { PREFS.vol = +el.value; setVolume(PREFS.vol); }
   if (el.dataset.chg === "ambVol") { PREFS.ambVol = +el.value; ambLevel(); }
+  if (el.dataset.chg === "musicVol") { PREFS.musicVol = +el.value; musicLevel(); }
   if (el.dataset.filter) {
     const q = el.value.trim().toLowerCase(), tbl = document.querySelector(el.dataset.filter);
     if (tbl) tbl.querySelectorAll("tr[data-s]").forEach(r => { r.style.display = !q || r.dataset.s.includes(q) ? "" : "none"; });

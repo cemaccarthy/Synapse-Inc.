@@ -12,7 +12,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&am
 /* ---------- preferences (this device) ---------- */
 const PREF_KEY = "synapse.prefs";
 const PREF_DEF = { theme: "midnight", crt: true, font: "plex", scale: 1, reduce: false, grid: true, corners: true,
-  sound: true, vol: 0.8, mix: true, clickSounds: true, ambience: true, ambVol: 0.6, notation: "standard", toasts: true, buyN: 1, confirm: true, autoResolve: false, autoOpenInc: true };
+  sound: true, vol: 0.8, mix: true, clickSounds: true, ambience: true, ambVol: 0.6, music: true, musicVol: 0.4, notation: "standard", toasts: true, buyN: 1, confirm: true, autoResolve: false, autoOpenInc: true };
 let PREFS = (() => { try { return Object.assign({}, PREF_DEF, JSON.parse(localStorage.getItem(PREF_KEY) || "{}")); } catch (e) { return { ...PREF_DEF }; } })();
 function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(PREFS)); } catch (e) {} }
 function applyPrefs() {
@@ -724,9 +724,12 @@ PAGE_R.settings = {
         ${row("Sound effects", "Real-object sounds: pipettes, glassware, lab timers, rubber stamps, service bells.", pref("sound"))}
         ${row("Play alongside other audio", "Keeps a video or music that's already playing going, with the game's sounds on top. On iPhone and iPad this follows the ring/silent switch.", pref("mix"))}
         ${row("Button and switch sounds", "", pref("clickSounds"))}
-        ${row("Lab ambience", "A quiet background of a working lab: ventilation, the fume hood, a fridge cycling, keyboards, glassware, centrifuges. It grows as you build, and only plays while you're playing.", pref("ambience"))}
-        ${row("Ambience level", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.ambVol}" data-chg="ambVol" style="width:160px">`)}
-        ${row("Volume", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.vol}" data-chg="vol" style="width:160px">`)}
+        ${row("Effects volume", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.vol}" data-chg="vol" style="width:160px">`)}
+        ${row("Music", "Tracks from the music folder of the game's GitHub repository, shuffled: every track plays before any repeats. Only plays while you're playing.", pref("music"))}
+        ${row("Music volume", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.musicVol}" data-chg="musicVol" style="width:160px">`)}
+        ${row("Now playing", "", `<div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><span class="small mono" style="text-align:right">${PB.t(() => musicNow())}</span><button class="btn sm" data-act="musicskip" title="Next track">Skip</button><button class="btn sm ghost" data-act="musicrefresh" title="Look for newly uploaded tracks">Refresh</button></div>`)}
+        ${row("Lightbulb hum", "The faint hum of the lab's lights. Only plays while you're playing.", pref("ambience"))}
+        ${row("Hum level", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.ambVol}" data-chg="ambVol" style="width:160px">`)}
         ${row("Test", "", `<div class="row">${["pipette","buy","research","approve","alert","shift"].map(k => `<button class="btn sm" data-act="testsfx" data-arg="${k}">${k}</button>`).join("")}</div>`)}</div>`;
     } else if (UI.stab === "game") {
       h += `<div class="panel">
