@@ -725,11 +725,9 @@ PAGE_R.settings = {
         ${row("Play alongside other audio", "Keeps a video or music that's already playing going, with the game's sounds on top. On iPhone and iPad this follows the ring/silent switch.", pref("mix"))}
         ${row("Button and switch sounds", "", pref("clickSounds"))}
         ${row("Effects volume", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.vol}" data-chg="vol" style="width:160px">`)}
-        ${row("Music", "Tracks added on this device plus any in the repository's music folder, shuffled: every track plays before any repeats. Only plays while you're playing.", pref("music"))}
+        ${row("Music", "The game's soundtrack, in a random order: every track plays once before any track plays again. Only plays while you're playing.", pref("music"))}
         ${row("Music volume", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.musicVol}" data-chg="musicVol" style="width:160px">`)}
         ${row("Music player", "", `<div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><span class="small mono" style="text-align:right">${PB.t(() => musicNow())}</span><button class="btn sm" data-act="musicskip" title="Next track">Skip</button><button class="btn sm ghost" data-act="musicrefresh" title="Look for newly uploaded tracks">Refresh</button></div>`)}
-        ${row("Music on this device", "Add audio files from this device (on iPad: from the Files app; open a zip there first to unpack it). They're kept on this device only, never uploaded, and join the shuffle.",
-          `<div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><span class="small mono">${PB.t(() => devLabel())}</span><label class="btn sm pri filebtn">Add tracks<input type="file" accept="audio/*,.mp3,.m4a,.aac,.wav" multiple data-chg="musicfiles"></label><button class="btn sm ghost dng" data-act="musicclear">Remove all</button></div>`)}
         ${row("Lightbulb hum", "The faint hum of the lab's lights. Only plays while you're playing.", pref("ambience"))}
         ${row("Hum level", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.ambVol}" data-chg="ambVol" style="width:160px">`)}
         ${row("Test", "", `<div class="row">${["pipette","buy","research","approve","alert","shift"].map(k => `<button class="btn sm" data-act="testsfx" data-arg="${k}">${k}</button>`).join("")}</div>`)}</div>`;

@@ -16,7 +16,7 @@
 
 const MUSIC_DIR = "music/";
 const MUSIC_EXT = /\.(mp3|m4a|aac|ogg|oga|wav|flac)$/i;
-const MUSIC_CACHE = "synapse.music.list", MUSIC_BAG = "synapse.music.bag";
+const MUSIC_CACHE = "synapse.music.list2", MUSIC_BAG = "synapse.music.bag";
 const MUSIC_MAX_GAIN = .5;   /* the slider's top end: music never gets loud */
 const MUSIC = { list: null, loading: null, el: null, src: null, gain: null, cur: null, live: false, unlocked: false, errors: 0, status: "", fadeT: null };
 
@@ -34,7 +34,7 @@ async function musicLoadList(force) {
   MUSIC.loading = (async () => {
     let cached = null;
     try { cached = JSON.parse(localStorage.getItem(MUSIC_CACHE) || "null"); } catch (e) {}
-    if (!force && cached && Date.now() - cached.t < 3 * 3600e3) return cached.files;
+    if (!force && cached && cached.files.length && Date.now() - cached.t < 3 * 3600e3) return cached.files;
     let files = null;
     try {
       const r = await fetch(`https://api.github.com/repos/${musicRepo()}/contents/${MUSIC_DIR.slice(0, -1)}`, { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" });
@@ -52,72 +52,12 @@ async function musicLoadList(force) {
     try { localStorage.setItem(MUSIC_CACHE, JSON.stringify({ t: Date.now(), files })); } catch (e) {}
     return files;
   })();
-  let repo = [];
-  try { repo = await MUSIC.loading; } finally { MUSIC.loading = null; }
-  /* plus any tracks added from this device */
-  const dev = await devAll().catch(() => []), local = dev.map(t => "local:" + t.id);
-  MUSIC.repoCount = repo.length; MUSIC.localCount = local.length; MUSIC.localBytes = dev.reduce((n, t) => n + (t.size || 0), 0);
-  MUSIC.list = repo.concat(local);
+  try { MUSIC.list = await MUSIC.loading; } finally { MUSIC.loading = null; }
   return MUSIC.list;
 }
 
-/* ---------- music kept on this device ----------
-   Tracks picked from the device (on iPad: from the Files app) are stored in this browser's own storage
-   (IndexedDB) and never uploaded anywhere. On iPhone and iPad a home-screen app has its own storage,
-   separate from Safari, so add them from inside the app you play in. */
-let DEV_DB = null;
-function devDB() {
-  if (DEV_DB) return DEV_DB;
-  DEV_DB = new Promise((res, rej) => {
-    const r = indexedDB.open("synapse-music", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("tracks", { keyPath: "id" });
-    r.onsuccess = () => res(r.result); r.onerror = () => { DEV_DB = null; rej(r.error); };
-  });
-  return DEV_DB;
-}
-function devTx(mode, fn) {
-  return devDB().then(db => new Promise((res, rej) => {
-    const tx = db.transaction("tracks", mode), st = tx.objectStore("tracks"); let out;
-    const q = fn(st); if (q) q.onsuccess = () => { out = q.result; };
-    tx.oncomplete = () => res(out); tx.onerror = tx.onabort = () => rej(tx.error);
-  }));
-}
-/* metadata only (no audio), for counting */
-function devAll() {
-  return devDB().then(db => new Promise((res, rej) => {
-    const out = [], q = db.transaction("tracks").objectStore("tracks").openCursor();
-    q.onsuccess = () => { const c = q.result; if (!c) return res(out); out.push({ id: c.value.id, size: c.value.size, name: c.value.name }); c.continue(); };
-    q.onerror = () => rej(q.error);
-  }));
-}
-const devGet = id => devTx("readonly", st => st.get(id));
-async function devAdd(files) {
-  const list = [...files].filter(f => /^audio\//.test(f.type) || MUSIC_EXT.test(f.name));
-  const have = await devAll().catch(() => []);
-  const seen = new Set(have.map(t => t.name + "|" + t.size));   /* adding the same files twice keeps one copy */
-  let added = 0, i = 0;
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  for (const f of list) {
-    i++; MUSIC.status = `Adding tracks… ${i} of ${list.length}`;
-    if (seen.has(f.name + "|" + f.size)) continue;
-    seen.add(f.name + "|" + f.size);
-    try {
-      /* stored as raw bytes, which every version of Safari keeps reliably */
-      const buf = await f.arrayBuffer();
-      await devTx("readwrite", st => st.put({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: f.name, type: f.type || "audio/mpeg", size: f.size, added: Date.now(), data: buf }));
-      added++;
-    } catch (e) { MUSIC.status = "This device ran out of space for music."; break; }
-  }
-  if (MUSIC.status.startsWith("Adding")) MUSIC.status = "";
-  await musicLoadList();
-  return { added, skipped: files.length - list.length };
-}
-async function devClear() { await devTx("readwrite", st => st.clear()); if (MUSIC.cur && MUSIC.cur.startsWith("local:")) { MUSIC.cur = null; if (MUSIC.el) MUSIC.el.pause(); } await musicLoadList(); if (MUSIC.live && !MUSIC.cur) musicPlayNext(); }
-function devLabel() {
-  if (MUSIC.list === null) return "…";
-  const n = MUSIC.localCount || 0;
-  return n ? `${n} track${n === 1 ? "" : "s"} · ${(MUSIC.localBytes / 1048576).toFixed(MUSIC.localBytes < 1e7 ? 1 : 0)} MB` : "None yet";
-}
+/* tracks used to be addable from the device itself; clear out anything left from that, to free the space */
+try { if (window.indexedDB) indexedDB.deleteDatabase("synapse-music"); } catch (e) {}
 
 /* ---------- shuffle without repeats ---------- */
 function loadBag() { try { return JSON.parse(localStorage.getItem(MUSIC_BAG) || "null") || { left: [], last: null }; } catch (e) { return { left: [], last: null }; } }
@@ -185,21 +125,11 @@ function musicFade(to, secs) {
   const g = MUSIC.gain.gain, now = AC.currentTime;
   g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(to, now + secs);
 }
-let MUSIC_URL = null;
-async function musicPlayNext() {
+function musicPlayNext() {
   const t = nextTrack(); if (!t) return;
   const el = musicEl();
   MUSIC.cur = t;
-  let src = MUSIC_DIR + encodeURIComponent(t);
-  if (t.startsWith("local:")) {
-    const rec = await devGet(t.slice(6)).catch(() => null);
-    if (MUSIC.cur !== t) return;                                  /* skipped while loading */
-    if (!rec) { MUSIC.cur = null; if (MUSIC.live) setTimeout(musicPlayNext, 50); return; }
-    if (MUSIC_URL) URL.revokeObjectURL(MUSIC_URL);
-    src = MUSIC_URL = URL.createObjectURL(new Blob([rec.data], { type: rec.type }));
-  }
-  if (!MUSIC.live) { MUSIC.cur = null; return; }
-  el.src = src;
+  el.src = MUSIC_DIR + encodeURIComponent(t);
   musicFade(0, .01);
   const p = el.play();
   if (p && p.catch) p.catch(() => { MUSIC.status = "Tap anywhere to start the music."; });

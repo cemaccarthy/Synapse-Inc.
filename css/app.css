@@ -481,5 +481,3 @@ html.reduce .tcard{transform:none !important;}
   .design-prev .tcard{width:180px;}
 }
 
-.filebtn{position:relative;overflow:hidden;cursor:pointer;}
-.filebtn input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:0;}
