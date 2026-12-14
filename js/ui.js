@@ -474,7 +474,7 @@ PAGE_R.pipeline = {
     if (!list.length) h += `<div class="panel"><p class="desc">${UI.pfilter === "leads" ? "No leads yet. Run screening campaigns in Discovery." : UI.pfilter === "active" ? "Nothing in development. Start Preclinical on a lead from the Leads tab." : UI.pfilter === "market" ? "No marketed drugs yet." : "The archive is empty."}</p></div>`;
     else if (UI.pfilter === "archive") {
       h += `<div class="row end" style="margin-bottom:8px"><button class="btn sm" data-act="cleararchive">Clear archive</button></div><div class="panel tblwrap"><table class="tbl"><tr><th>Code</th><th>Target</th><th>Condition</th><th>Outcome</th><th class="n">Eff</th><th class="n">Safety</th></tr>
-        ${list.map(c => `<tr><td class="mono">${c.name || c.code}</td><td>${TGT[c.target].cls}</td><td>${COND[c.cond].short}</td><td><span class="stage ${c.stage}">${STAGE_NAME[c.stage]}${c.failedAt ? " · " + STAGE_NAME[c.failedAt] : ""}</span></td><td class="n">${c.est.eff.join("–")}</td><td class="n">${c.est.safe.join("–")}</td></tr>`).join("")}</table></div>`;
+        ${list.map(c => `<tr><td class="mono">${esc(drugLabel(c))}</td><td>${TGT[c.target].cls}</td><td>${COND[c.cond].short}</td><td><span class="stage ${c.stage}">${STAGE_NAME[c.stage]}${c.failedAt ? " · " + STAGE_NAME[c.failedAt] : ""}</span></td><td class="n">${c.est.eff.join("–")}</td><td class="n">${c.est.safe.join("–")}</td></tr>`).join("")}</table></div>`;
     } else h += `<div class="grid g2">${list.slice(0, 60).map(candCard).join("")}</div>${list.length > 60 ? `<p class="desc" style="margin-top:8px">Showing the best 60 of ${list.length}.</p>` : ""}`;
     return h;
   }
@@ -482,7 +482,7 @@ PAGE_R.pipeline = {
 function candCard(c) {
   const cd = COND[c.cond], tg = TGT[c.target], nx = NEXT[c.stage], open = !["failed","terminated","withdrawn","market"].includes(c.stage);
   const sch = schedule(estMid(c, "abuse"));
-  let h = `<div class="panel cand"><div class="hd"><span class="code">${esc(c.code)}</span>${c.name ? `<span class="nm">${esc(c.name)}</span>` : ""}<span class="spacer"></span>
+  let h = `<div class="panel cand"><div class="hd"><span class="code">${esc(c.code)}</span>${c.name ? `<span class="nm">${esc(c.name)}${c.brand ? ` <span class="bname">(${esc(c.brand)})</span>` : ""}</span>` : ""}<span class="spacer"></span>
     ${sch ? `<span class="sch" title="Projected US controlled-substance schedule">C-${sch.slice(1)}</span>` : ""}<span class="stage ${c.stage}">${c.running ? STAGE_NAME[c.stage] : c.stage === "lead" ? "Lead" : c.stage === "market" ? "Marketed" : STAGE_NAME[c.stage] + " ✓"}</span></div>
     <div class="small"><span class="acc">${tg.cls}</span> <span class="muted">· ${tg.name} · for</span> <b>${cd.name}</b>${c.origin === "repurpose" ? ' <span class="muted">· repurposed</span>' : c.origin === "acq" ? ' <span class="muted">· acquired</span>' : ""}</div>
     ${track(c)}
@@ -521,7 +521,7 @@ function patentLeft(c) {
 
 /* ===== Market ===== */
 PAGE_R.market = {
-  sig: () => [S.tier, marketed().map(c => c.id + (c.er ? 1 : 0)).join(), Object.keys(S.regions).join(), has("t_lifecycle"), has("t_canada")].join("|"),
+  sig: () => [S.tier, marketed().map(c => c.id + (c.er ? 1 : 0) + (c.brand || "")).join(), Object.keys(S.regions).join(), has("t_lifecycle"), has("t_canada")].join("|"),
   render() {
     let h = pageHead("MKT-05 · Commercial", "Market", "Approved drugs earn revenue and improve patients' lives until their patents expire. Then generic competition takes most of the market, so keep the pipeline full.");
     h += `<div class="grid g4">
@@ -533,11 +533,11 @@ PAGE_R.market = {
     h += sect("Marketed drugs");
     if (!ms.length) h += `<div class="panel"><p class="desc">No approved drugs yet. Candidates that pass regulatory review appear here.</p></div>`;
     else h += `<div class="panel tblwrap"><table class="tbl"><tr><th>Drug</th><th>Condition</th><th class="n">Share</th><th class="n">Revenue</th><th class="n">Outcomes</th><th>Patent</th><th></th></tr>
-      ${ms.map(c => `<tr><td><div class="mono"><b>${esc(c.name)}</b>${c.er ? " XR" : ""}</div><div class="tiny muted">${esc(c.code)} · ${TGT[c.target].cls}${schedule(c.tr.abuse) ? ` · <span class="warn">C-${schedule(c.tr.abuse).slice(1)}</span>` : ""}</div></td>
+      ${ms.map(c => `<tr><td><div class="mono" style="white-space:nowrap"><b>${esc(c.name)}</b>${c.er ? " XR" : ""}${c.brand ? ` <span class="bname">(${esc(c.brand)}${c.er ? " XR" : ""})</span>` : ""}</div><div class="tiny muted">${esc(c.code)} · ${TGT[c.target].cls}${schedule(c.tr.abuse) ? ` · <span class="warn">C-${schedule(c.tr.abuse).slice(1)}</span>` : ""}</div></td>
         <td>${COND[c.cond].short}</td><td class="n">${PB.t(() => ((LAST_ECON.drugs[c.id] || {}).share * 100 || 0).toFixed(1) + "%")}</td>
         <td class="n">${PB.t(() => fmt$((LAST_ECON.drugs[c.id] || {}).rev * LAST_ECON.supply || 0) + "/s")}</td><td class="n">${PB.t(() => fmtN((LAST_ECON.drugs[c.id] || {}).out * LAST_ECON.supply || 0) + "/s")}</td>
         <td style="min-width:130px"><div class="tiny mono">${PB.t(() => patentLeft(c))}</div><div class="prog" style="margin-top:4px"><i${PB.a(el => { const tot = patentEnd(c) - c.patentDay; el.style.width = Math.max(0, Math.min(100, (patentEnd(c) - S.day) / tot * 100)) + "%"; el.style.background = S.day > patentEnd(c) ? "var(--red)" : ""; })}></i></div></td>
-        <td><div class="row" style="flex-wrap:nowrap">${has("t_lifecycle") && !c.er ? `<button class="btn sm" data-act="xr" data-arg="${c.id}" title="Extended-release reformulation: +5 years"${affordBtn(PB, () => erCost(c))}>XR ${PB.t(() => fmt$(erCost(c).funding))}</button>` : ""}<button class="btn sm ghost dng" data-act="withdraw" data-arg="${c.id}">Withdraw</button></div></td></tr>`).join("")}</table></div>`;
+        <td><div class="row" style="flex-wrap:nowrap">${has("t_lifecycle") && !c.er ? `<button class="btn sm" data-act="xr" data-arg="${c.id}" title="Extended-release reformulation: +5 years"${affordBtn(PB, () => erCost(c))}>XR ${PB.t(() => fmt$(erCost(c).funding))}</button>` : ""}<button class="btn sm ghost" data-act="brand" data-arg="${c.id}" title="Change the brand name">Rename</button><button class="btn sm ghost dng" data-act="withdraw" data-arg="${c.id}">Withdraw</button></div></td></tr>`).join("")}</table></div>`;
     h += sect("Regions") + `<div class="grid g3">${REGIONS.filter(r => r.tier <= S.tier).map(r => `<div class="panel fac">
       <div class="top"><div><div class="nm">${r.name}</div><div class="desc">${r.desc}</div></div>${S.regions[r.id] ? `<span class="stage market" style="margin-left:auto">Active</span>` : ""}</div>
       <div class="io"><span class="acc">×${r.mult} market</span>${r.lmic ? '<span class="warn">lower-income</span>' : ""}</div>

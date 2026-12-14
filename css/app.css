@@ -356,3 +356,5 @@ input[type=range]{accent-color:var(--accent);}
   .rchip{flex:1 0 112px;}
 }
 @media (max-width:520px){ .top-mid{display:none;} .brand b{font-size:.86rem;} }
+
+.bname{color:var(--accent2,var(--accent));font-weight:500;}

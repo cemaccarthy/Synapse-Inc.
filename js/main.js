@@ -144,6 +144,7 @@ function loop() {
   const steps = Math.max(1, Math.ceil(dt / 1));
   for (let i = 0; i < steps; i++) tick(dt / steps);
   if (PREFS.autoResolve) autoResolve();
+  if ($("modal").hidden) { const bp = S.cands.find(c => c.brandPending && c.stage === "market"); if (bp) openBrand(bp, true); }
   if (S.eventsSeen > EV_SEEN) { EV_SEEN = S.eventsSeen; if (PREFS.autoOpenInc && $("modal").hidden && S.events.length) openIncident(S.events[S.events.length - 1]); }
   ACC_LOCAL += real; ACC_GH += real;
   if (ACC_LOCAL >= 10) { ACC_LOCAL = 0; GH.dirty = true; saveLocal(); }
@@ -155,6 +156,20 @@ function openIncident(e) {
 }
 
 /* ---------- actions ---------- */
+/* ---------- brand names ---------- */
+let BRAND_EDIT = null;
+function openBrand(c, first) {
+  BRAND_EDIT = c.id;
+  const cd = COND[c.cond];
+  openModal(`<div class="mcode">${first ? "Approved" : "Brand name"} · ${esc(c.code)}</div>
+    <h2>${first ? "Name your new medicine" : "Rename " + esc(c.name)}</h2>
+    <p class="desc" style="margin:8px 0 12px">${first ? `<b>${esc(c.name)}</b> has been approved for ${cd.name}. ` : ""}Choose the brand name it's sold under. It appears in brackets after the generic name, for example <span class="mono">${esc(c.name)} (${esc(c.brand || "Brand")})</span>.</p>
+    <input class="inp" id="brandIn" maxlength="24" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(c.brand || genBrand())}">
+    <div class="tiny bad" id="brandErr" style="min-height:1.2em;margin-top:4px"></div>
+    <div class="row end" style="margin-top:6px"><button class="btn ghost" data-act="brand-sug">Suggest another</button><button class="btn pri" data-act="brand-save">${first ? "Launch" : "Save"}</button></div>`,
+    false, () => { const x = S && S.cands.find(y => y.id === BRAND_EDIT); if (x && x.brandPending) { x.brandPending = false; logMsg(`${x.name} launched under the brand name ${x.brand}.`, "great"); renderPage(true); } BRAND_EDIT = null; });
+  setTimeout(() => { const i = $("brandIn"); if (i) { i.focus(); i.select(); } }, 60);
+}
 const ACT = {
   nav(el, a) { if (el.dataset.rtab) UI.rectab = el.dataset.rtab; if (el.dataset.pf) UI.pfilter = el.dataset.pf; if (el.dataset.rt) UI.rtab = el.dataset.rt; if (el.dataset.stab) UI.stab = el.dataset.stab; closeModal(); go(a); },
   fac(el, a) { UI.fac = a; go("facilities"); },
@@ -188,9 +203,22 @@ const ACT = {
     if (PREFS.confirm && !(await confirmBox(`Discontinue ${c.code}?`, `The programme ends for good. ${c.running ? "You get back 30% of the unspent stage budget." : ""}`, "Discontinue", true))) return;
     terminate(c); sfx("fail"); renderPage(true); },
   cleararchive() { S.cands = S.cands.filter(c => !["failed","terminated","withdrawn"].includes(c.stage)); sfx("close"); renderPage(true); },
+  brand(el, a) { const c = S.cands.find(x => x.id === a); if (c) openBrand(c, false); },
+  "brand-sug"() { const i = $("brandIn"); if (i) { i.value = genBrand(); i.focus(); } sfx("tick"); },
+  "brand-save"() {
+    const c = S.cands.find(x => x.id === BRAND_EDIT), i = $("brandIn"); if (!c || !i) return;
+    const v = cleanBrand(i.value);
+    if (!v) { sfx("error"); i.focus(); $("brandErr").textContent = "Type a brand name, or tap Suggest another."; return; }
+    if (S.cands.some(x => x !== c && (x.brand || "").toLowerCase() === v.toLowerCase())) { sfx("error"); $("brandErr").textContent = "You already sell a medicine under that name."; return; }
+    const first = c.brandPending, old = c.brand;
+    c.brand = v; c.brandPending = false;
+    if (first) logMsg(`${c.name} launched under the brand name ${v}.`, "great");
+    else if (old !== v) logMsg(`${c.name} rebranded from ${old || "—"} to ${v}.`, "");
+    sfx("pen"); closeModal(); renderPage(true);
+  },
   xr(el, a) { const c = S.cands.find(x => x.id === a); if (c && reformulate(c)) { sfx("approve"); renderPage(true); } else sfx("error"); },
   async withdraw(el, a) { const c = S.cands.find(x => x.id === a); if (!c) return;
-    if (PREFS.confirm && !(await confirmBox(`Withdraw ${c.name}?`, "Patients are switched to other treatments and sales stop for good.", "Withdraw", true))) return;
+    if (PREFS.confirm && !(await confirmBox(`Withdraw ${drugLabel(c)}?`, "Patients are switched to other treatments and sales stop for good.", "Withdraw", true))) return;
     withdrawDrug(c); sfx("close"); renderPage(true); },
   region(el, a) { if (buyRegion(a)) { sfx("approve"); renderPage(true); } else sfx("error"); },
   genlic(el, a) { if (licenseGeneric(a)) { sfx("buy"); renderPage(true); } else sfx("error"); },
@@ -295,6 +323,7 @@ document.addEventListener("input", ev => {
 });
 document.addEventListener("keydown", ev => {
   if (ev.key === "Escape") { if (!$("modal").hidden) closeModal(); }
+  if (ev.key === "Enter" && ev.target && ev.target.id === "brandIn") { ev.preventDefault(); ACT["brand-save"](); }
   if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); if (RUNNING && ghLinked()) ACT.ghsave(); }
 });
 

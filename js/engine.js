@@ -116,6 +116,8 @@ function normalise(s) {
   for (const r of RES_ORDER) if (typeof s.res[r] !== "number" || !isFinite(s.res[r])) s.res[r] = 0;
   s.stats = Object.assign({ produced: {}, clicks: 0, screened: 0, approved: 0, failed: 0, recalls: 0, scandals: 0, condsServed: {}, maxRep: 0, shiftsAt: [] }, s.stats);
   s.auto = Object.assign({ screen: false, screenTarget: null, screenCond: null, resolve: false }, s.auto);
+  /* saves from before brand names: give approved drugs one, and ask about the ones still on sale */
+  for (const c of s.cands || []) if (c.name && !c.brand && (c.stage === "market" || c.stage === "withdrawn")) { c.brand = genBrand(s.cands); if (c.stage === "market") c.brandPending = true; }
   return s;
 }
 
@@ -307,6 +309,21 @@ function patentEnd(c) {
   const yrs = c.origin === "repurpose" ? 7 : patentYears();
   return c.patentDay + (yrs + (c.er ? 5 : 0)) * YEAR;
 }
+/* brand (trade) names: the player picks one when a drug is approved; these are only suggestions */
+const BRAND_A = ["Zen","Lum","Cal","Ser","Nov","Equi","Vel","Aur","Sol","Clar","Mir","Ten","Xyl","Bel","Cor","Ely","Hal","Lyr","Neur","Orl","Quel","Rel","Sym","Tran","Ver","Ami","Brio","Ceri","Doval","Evo","Fen","Ivo","Kal","Lio","Nexa","Omni","Pelu","Rava","Sela","Tova","Vivo"];
+const BRAND_B = ["vex","lia","tra","quil","zor","nyx","fyn","dex","rin","sia","vel","mira","tor","dra","za","vant","lune","ora","qen","sta","via","xio","melo","teva"];
+const REAL_BRANDS = new Set(["lexapro","abilify","prozac","zoloft","xanax","valium","ativan","klonopin","seroquel","zyprexa","risperdal","adderall","vyvanse","ritalin","wellbutrin","effexor","cymbalta","lamictal","lithobid","ambien","lunesta","spravato","rexulti","vraylar","latuda","caplyta","trintellix","auvelity","zurzuvae","belsomra","dayvigo","quviviq","rozerem","strattera","intuniv","chantix","austedo","ingrezza","cobenfy","wakix","zulresso","suboxone","sublocade","vivitrol","clozaril","haldol","depakote","tegretol","buspar","desyrel","remeron","paxil","celexa","pristiq","fetzima","viibryd","imovane","sonata","restoril","halcion"]);
+function genBrand(cands) {
+  const used = new Set((cands || (S ? S.cands : [])).map(x => (x.brand || "").toLowerCase()));
+  for (let i = 0; i < 60; i++) {
+    const n = pick(BRAND_A) + pick(BRAND_B);
+    if (!REAL_BRANDS.has(n.toLowerCase()) && !used.has(n.toLowerCase())) return n;
+  }
+  return pick(BRAND_A) + pick(BRAND_B) + Math.floor(rnd(2, 99));
+}
+function cleanBrand(v) { return String(v || "").replace(/[()\[\]{}<>"]/g, "").replace(/\s+/g, " ").trim().slice(0, 24); }
+/* "generic (Brand)" */
+function drugLabel(c) { if (!c) return ""; const n = c.name || c.code; return c.brand ? `${n} (${c.brand})` : n; }
 function genName(c) {
   if (c.origin === "repurpose" && c.med) return MED[c.med].name;
   if (c.target === "bci") return "NeuroLoop " + c.code.split("-")[1];
@@ -326,7 +343,7 @@ function finishStage(c) {
     if (st === "p2") reveal(c, 10, 8, 10);
     if (st === "p3") reveal(c, 4, 4, 5);
     if (st === "review") {
-      c.stage = "market"; c.marketDay = S.day; c.name = genName(c);
+      c.stage = "market"; c.marketDay = S.day; c.name = genName(c); c.brand = genBrand(); c.brandPending = true;
       S.stats.approved++; S.runStats.approved++;
       S.stats.condsServed[c.cond] = (S.stats.condsServed[c.cond] || 0) + 1;
       S.reputation = clamp(S.reputation + 2, 0, 100);
@@ -603,7 +620,7 @@ function pushEvent(type, c) {
 }
 function eventText(e) {
   const c = e.cand && S.cands.find(x => x.id === e.cand);
-  return EVENT_TEXT[e.type].replace("{drug}", c ? (c.name || c.code) : "a product").replace("{company}", "Synapse Inc.").replace("{cond}", e.cond ? COND[e.cond].short : "");
+  return EVENT_TEXT[e.type].replace("{drug}", c ? drugLabel(c) : "a product").replace("{company}", "Synapse Inc.").replace("{cond}", e.cond ? COND[e.cond].short : "");
 }
 function drugRev(c) { const d = LAST_ECON.drugs[c && c.id]; return d ? d.rev : 0; }
 function fundIncome() { return Math.max(RATES.funding || 0, LAST_ECON.rev || 0, 1); }
@@ -656,12 +673,12 @@ function resolveEvent(id, k) {
   const spend = v => { S.res.funding = Math.max(0, S.res.funding - v); };
   const rep = v => { S.reputation = clamp(S.reputation + v, 0, 100); };
   const scandal = (why) => { S.stats.scandals++; rep(-20 * sev); spend(S.res.funding * 0.2 * sev); logMsg("SCANDAL: " + why, "bad"); sfxEvt("scandal"); };
-  const withdraw = (forced) => { if (c && c.stage === "market") { c.stage = "withdrawn"; S.stats.recalls++; logMsg(`${c.name} was withdrawn from the market${forced ? " by the regulator" : ""}.`, "bad"); } };
+  const withdraw = (forced) => { if (c && c.stage === "market") { c.stage = "withdrawn"; S.stats.recalls++; logMsg(`${drugLabel(c)} was withdrawn from the market${forced ? " by the regulator" : ""}.`, "bad"); } };
   switch (k) {
-    case "label": spend(inc * 60 * pv); if (c) c.shareMod *= 0.9; rep(2); logMsg(`Label updated for ${c ? c.name : "the drug"}.`, ""); break;
+    case "label": spend(inc * 60 * pv); if (c) c.shareMod *= 0.9; rep(2); logMsg(`Label updated for ${c ? drugLabel(c) : "the drug"}.`, ""); break;
     case "study": S.res.data = Math.max(0, S.res.data - ((RATES.data || 0) * 240 + 1e3)); if (Math.random() < 0.6) logMsg("The safety study found no causal link. Signal closed.", "good"); else { if (c) c.shareMod *= 0.88; rep(-4); logMsg("The safety study confirmed the signal. Label updated.", "warn"); } break;
     case "recall": withdraw(false); rep(6); S.msgFlags.recalled = true; break;
-    case "hide": if (Math.random() < 0.5) logMsg("The signal went unnoticed… this time.", "warn"); else { scandal(`Synapse Inc. hid safety data on ${c ? c.name : "a drug"}.`); withdraw(true); } break;
+    case "hide": if (Math.random() < 0.5) logMsg("The signal went unnoticed… this time.", "warn"); else { scandal(`Synapse Inc. hid safety data on ${c ? drugLabel(c) : "a drug"}.`); withdraw(true); } break;
     case "rems": spend(inc * 90); if (c) c.revMod *= 0.95; rep(1); break;
     case "adf": spend(inc * 200); S.res.data = Math.max(0, S.res.data - ((RATES.data || 0) * 300 + 1e4)); if (c) c.tr.abuse = clamp(c.tr.abuse - 15, 0, 99); logMsg("Abuse-deterrent formulation launched.", "good"); break;
     case "ignore": if (Math.random() < 0.5) { rep(-12 * sev); if (c) c.revMod *= 0.8; logMsg("Regulators restricted distribution.", "bad"); } break;
@@ -870,10 +887,10 @@ function reformulate(c) {
   if (!has("t_lifecycle") || c.stage !== "market" || c.er) return false;
   const cost = { funding: drugRev(c) * 400 + 1e6, data: (RATES.data || 0) * 200 + 1e5 };
   if (!canAfford(cost)) return false;
-  pay(cost); c.er = true; logMsg(`${c.name} XR: extended-release reformulation approved. +5 years of exclusivity.`, "good"); return true;
+  pay(cost); c.er = true; logMsg(`${c.name} XR${c.brand ? " (" + c.brand + " XR)" : ""}: extended-release reformulation approved. +5 years of exclusivity.`, "good"); return true;
 }
 function erCost(c) { return { funding: drugRev(c) * 400 + 1e6, data: (RATES.data || 0) * 200 + 1e5 }; }
-function withdrawDrug(c) { if (c.stage !== "market") return; c.stage = "withdrawn"; logMsg(`${c.name} was discontinued.`, ""); }
+function withdrawDrug(c) { if (c.stage !== "market") return; c.stage = "withdrawn"; logMsg(`${drugLabel(c)} was discontinued.`, ""); }
 function setPolicy(id, on) {
   const p = POL[id]; if (!p || !has(p.req)) return false;
   S.policies[id] = !!on; logMsg(`Policy ${on ? "adopted" : "ended"}: ${p.name}.`, p.good === on ? "good" : "warn"); return true;
