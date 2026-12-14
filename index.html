@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<!--
+  SYNAPSE INC. — a psychiatric drug-development idle game
+  ─────────────────────────────────────────────────────────
+  Hosting (GitHub Pages): Settings → Pages → Deploy from branch → main / root,
+  then open https://<you>.github.io/Synapse-Inc./ . On iPhone/iPad: Share →
+  Add to Home Screen for a full-screen app with the brain icon.
+  Saves go to a GitHub repository you link in the start menu.
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Synapse Inc.">
+<meta name="application-name" content="Synapse Inc.">
+<meta name="description" content="Grow a garage lab into a global psychiatric medicine company. An idle game of discovery, clinical trials and ethics.">
+<meta name="theme-color" id="metaTheme" content="#0b0e17">
+<title>Synapse Inc.</title>
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/themes.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="bg"></div>
+<div id="app" aria-hidden="true">
+  <header id="topbar"></header>
+  <div id="resbar"></div>
+  <nav id="nav" aria-label="Sections"></nav>
+  <main id="main"></main>
+</div>
+<div id="incBar" hidden><span></span><button class="btn sm pri" data-act="nav" data-arg="operations">Review</button></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="modal" hidden></div>
+<div id="menu"><div class="menu-in"><div class="spin"></div></div></div>
+<div id="fxVig" class="fx"></div><div id="fxScan" class="fx"></div>
+<noscript><p style="padding:40px;font-family:sans-serif">Synapse Inc. needs JavaScript.</p></noscript>
+<script src="js/themes.js"></script>
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/github.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
