@@ -300,6 +300,13 @@ document.addEventListener("input", ev => {
     if (tbl) tbl.querySelectorAll("tr[data-s]").forEach(r => { r.style.display = !q || r.dataset.s.includes(q) ? "" : "none"; });
   }
 });
+/* backup for the CSS above: never start a text selection outside a text box (Safari on iPad included) */
+const inTextBox = n => { const el = n && (n.nodeType === 1 ? n : n.parentElement); return !!(el && el.closest && el.closest("input,textarea,[contenteditable='true']")); };
+document.addEventListener("selectstart", ev => { if (!inTextBox(ev.target)) ev.preventDefault(); });
+document.addEventListener("selectionchange", () => {
+  const sel = window.getSelection && window.getSelection();
+  if (sel && sel.rangeCount && !sel.isCollapsed && !inTextBox(sel.anchorNode) && !inTextBox(document.activeElement)) sel.removeAllRanges();
+});
 document.addEventListener("keydown", ev => {
   if (ev.key === "Escape") { if (!$("modal").hidden) closeModal(); }
   if (ev.key === "Enter" && ev.target && ev.target.id === "brandIn") { ev.preventDefault(); ACT["brand-save"](); }
