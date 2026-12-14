@@ -10,7 +10,7 @@
 const GUEST_KEY = "synapse.guest";
 const SPEED = (() => { const m = location.search.match(/[?&]speed=(\d+)/); return m ? Math.min(2000, Math.max(1, +m[1])) : 1; })();
 let RUNNING = false, LAST = 0, ACC_LOCAL = 0, ACC_GH = 0, LEFT = false, EV_SEEN = 0;
-const MENU = { busy: false, msg: "" };
+const MENU = { busy: false, msg: "", quit: null };
 const isGuest = () => localStorage.getItem(GUEST_KEY) === "1";
 
 /* engine hooks */
@@ -44,9 +44,11 @@ function renderMenu() {
   let btns;
   if (MENU.busy) btns = `<div class="row" style="justify-content:center"><div class="spin"></div><span class="small muted">${esc(MENU.msg || "Syncing with GitHub…")}</span></div>`;
   else if (linked || isGuest() || have) btns = `<button class="btn pri lg" data-act="menu-continue">${ICON.play.replace("<svg", '<svg style="width:18px;height:18px"')} ${have ? "Continue" : "Found Synapse Inc."}</button>
+      ${have ? `<button class="btn lg" data-act="menu-quit">${ICON.power.replace("<svg", '<svg style="width:18px;height:18px"')} Save &amp; quit</button>` : ""}
       ${!linked ? `<button class="btn lg" data-act="menu-link">${ICON.cloud.replace("<svg", '<svg style="width:18px;height:18px"')} Link GitHub repository</button>` : ""}`;
   else btns = `<button class="btn pri lg" data-act="menu-link">${ICON.cloud.replace("<svg", '<svg style="width:18px;height:18px"')} Link GitHub repository</button>
       <button class="btn ghost" data-act="menu-guest">Try it first without GitHub</button>`;
+  if (MENU.quit) { $("menu").innerHTML = quitScreen(); return; }
   $("menu").innerHTML = `<div class="menu-in">
     ${LOGO("menu-logo")}
     <div><div class="menu-title glowtxt">SYNAPSE INC.</div></div>
@@ -56,6 +58,43 @@ function renderMenu() {
       <div class="row" style="justify-content:center"><button class="btn sm ghost" data-act="menu-themes">Themes</button><button class="btn sm ghost" data-act="help">How to play</button>${linked ? `<button class="btn sm ghost" data-act="menu-link">GitHub</button>` : ""}</div></div>
     ${MENU.err ? `<p class="small bad">${esc(MENU.err)}</p>` : ""}
     <div class="menu-foot">PAUSED · time only passes while you play<br>Sound mixes with other audio · ${AUDIO.mix ? "on" : "off"}</div></div>`;
+}
+/* ---------- save & quit ----------
+   Browsers (and iOS especially) don't let a web page close itself unless a script opened it,
+   so after saving we try window.close() and, if we're still here, show a "safe to close" screen. */
+function isStandalone() { return navigator.standalone === true || matchMedia("(display-mode: standalone)").matches; }
+function isIOS() { return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+function quitScreen() {
+  const q = MENU.quit;
+  const how = isIOS()
+    ? (isStandalone() ? "Swipe up from the bottom edge and pause, then swipe Synapse Inc. up and off the screen." : "Close this Safari tab, or swipe up from the bottom edge to go home.")
+    : (isStandalone() ? "Close this window." : "Close this tab.");
+  const body = q.state === "saving"
+    ? `<div class="row" style="justify-content:center"><div class="spin"></div><span class="small muted">${esc(q.msg)}</span></div>`
+    : `<div class="menu-card"><div class="ph"><span class="led ${q.ok ? "" : "warn"}"></span><span class="lbl">${q.ok ? "Saved" : "Saved on this device"}</span></div>
+        <p class="desc small">${esc(q.msg)}</p></div>
+       <p class="small">You can close Synapse Inc. now.<br><span class="muted">${how}</span></p>
+       <div class="menu-btns"><button class="btn ghost" data-act="menu-unquit">Back to menu</button></div>`;
+  return `<div class="menu-in">${LOGO("menu-logo")}<div><div class="menu-title glowtxt">SYNAPSE INC.</div></div>
+    <div class="menu-sub">${q.state === "saving" ? "Shutting down" : "Shut down"}</div>${body}
+    <div class="menu-foot">Nothing happens while the game is closed. Everything picks up exactly where you left it.</div></div>`;
+}
+async function saveAndQuit() {
+  ensureAudio();
+  MENU.quit = { state: "saving", msg: "Saving…" }; renderMenu();
+  RUNNING = false;
+  let ok = true, msg;
+  if (S) saveLocal();
+  if (ghLinked() && S) {
+    MENU.quit.msg = "Uploading to GitHub…"; renderMenu();
+    for (let i = 0; i < 100 && GH.syncing; i++) await new Promise(r => setTimeout(r, 100));
+    ok = await ghSave("save & quit");
+    msg = ok ? `Your company is saved to ${GH.cfg.owner}/${GH.cfg.repo}.` : "Couldn't reach GitHub, so it's saved on this device. It will upload next time you open the game.";
+  } else msg = ghLinked() ? `Your company is saved to ${GH.cfg.owner}/${GH.cfg.repo}.` : "Your company is saved on this device. Link a GitHub repository to back it up.";
+  MENU.quit = { state: "done", ok: ok && ghLinked(), msg };
+  sfx(ok ? "save" : "alert");
+  renderMenu();
+  setTimeout(() => { try { window.close(); } catch (e) {} }, 400);
 }
 async function continueGame() {
   ensureAudio();
@@ -186,6 +225,8 @@ const ACT = {
   pause() { leave("pause"); LEFT = false; sfx("close"); },
   "modal-close"() { closeModal(); },
   "menu-continue"() { continueGame(); },
+  "menu-quit"() { saveAndQuit(); },
+  "menu-unquit"() { MENU.quit = null; renderMenu(); },
   "menu-link"() { ensureAudio(); openModal(`<div class="mcode">Storage</div><h2>Link a GitHub repository</h2>${githubForm(true)}<div class="row end" style="margin-top:10px"><button class="btn ghost" data-act="modal-close">Close</button></div>`, true); },
   "menu-guest"() { ensureAudio(); localStorage.setItem(GUEST_KEY, "1"); continueGame(); },
   "menu-themes"() { ensureAudio(); const grp = (g, t) => `<div class="sect"><h2>${t}</h2></div><div class="theme-grid">${THEMES.filter(x => x.group === g).map(x => `<button class="theme-card ${PREFS.theme === x.id ? "on" : ""}" data-act="theme" data-arg="${x.id}"><span class="dots">${x.dots.map(c => `<i style="background:${c}"></i>`).join("")}</span><span class="tn">${x.name}</span></button>`).join("")}</div>`;
