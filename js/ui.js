@@ -101,7 +101,8 @@ function costChips(B, fn) {
   const c = fn() || {};
   return `<div class="cost">${Object.keys(c).map(r => `<span class="cc c-${RESOURCES[r] ? RESOURCES[r].color : "accent"}"${B.a(el => {
     const v = (fn() || {})[r] || 0; el.classList.toggle("short", (S.res[r] || 0) < v - 1e-9);
-    const b = el.lastChild, s = fmtRes(r, v); if (b._v !== s) { b._v = s; b.textContent = s; } })}><i></i><b></b></span>`).join("")}</div>`;
+    const over = RESOURCES[r] && RESOURCES[r].cap && v > capOf(r);
+    const b = el.lastChild, s = fmtRes(r, v) + (over ? " · over storage" : ""); if (b._v !== s) { b._v = s; b.textContent = s; el.title = over ? "More than you can store: expand storage in Facilities" : ""; } })}><i></i><b></b></span>`).join("")}</div>`;
 }
 function affordBtn(B, fn, extraTest) { return B.a(el => el.classList.toggle("na", !canAfford(fn() || {}) || (extraTest ? !extraTest() : false))); }
 function sw(attrs, on, cls) { return `<label class="switch ${cls || ""}"><input type="checkbox" ${attrs} ${on ? "checked" : ""}><i></i></label>`; }
@@ -266,6 +267,8 @@ function objective() {
   if (S.tier >= 4 && !marketed().length && !S.cands.some(c => c.stage === "review" || c.stage === "p3")) return { t: "Get your first drug approved", d: "Take a candidate through Phase I, II and III, then file for regulatory review.", p: 0 };
   if (nextTech && !S.techs[nextTech.id]) {
     const miss = nextTech.req.filter(r => !has(r)).map(r => TECH[r].name);
+    const over = Object.keys(nextTech.cost).find(r => RESOURCES[r].cap && nextTech.cost[r] > capOf(r));
+    if (over && !miss.length) return { t: `Expand ${RESOURCES[over].name.toLowerCase()} storage`, d: `“${nextTech.name}” needs ${fmtRes(over, nextTech.cost[over])} but you can only store ${fmtN(capOf(over))}. Facilities → ${RESOURCES[over].name} → Expand storage.`, p: capOf(over) / nextTech.cost[over] };
     const keys = Object.keys(nextTech.cost); const p = keys.reduce((a, r) => a + Math.min(1, (S.res[r] || 0) / nextTech.cost[r]), 0) / keys.length;
     return { t: `Research “${nextTech.name}”`, d: (miss.length ? `First: ${miss.join(", ")}. ` : "") + nextTech.desc, p };
   }

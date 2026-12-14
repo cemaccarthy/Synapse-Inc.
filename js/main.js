@@ -73,6 +73,7 @@ async function continueGame() {
     MENU.busy = false;
   }
   if (!S) { newGame(); saveLocal(); if (ghLinked()) ghSave("new company"); }
+  else if (ghLinked() && GH.dirty) ghSave("sync from " + deviceName());
   startPlaying();
 }
 function startPlaying() {

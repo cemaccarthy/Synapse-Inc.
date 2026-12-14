@@ -164,7 +164,7 @@ function capOf(res) {
 const STOR_FUND = { data: 1.5, reagents: 2, compound: 60, participants: 140, neural: 4e7 };
 function storageCost(res) {
   const c = capOf(res);
-  const o = {}; o[res] = Math.floor(c * 0.75); o.funding = Math.floor(c * STOR_FUND[res] * Math.pow(1.15, S.stor[res] || 0));
+  const o = {}; o[res] = Math.floor(c * 0.75); o.funding = Math.floor(c * STOR_FUND[res] * Math.pow(1.05, S.stor[res] || 0));
   return o;
 }
 
@@ -802,7 +802,9 @@ function totalBuildings() { let n = 0; for (const k in S.b) n += S.b[k]; return 
 let achCheckT = 0;
 function checkAch() {
   achCheckT++; if (achCheckT % 5) return;
-  for (const a of ACH) if (!S.ach[a.id] && a.test()) { S.ach[a.id] = Date.now(); logMsg(`Achievement: ${a.name}. ${a.desc}`, "great"); sfxEvt("achieve"); notify("Achievement", a.name); }
+  const got = [];
+  for (const a of ACH) if (!S.ach[a.id] && a.test()) { S.ach[a.id] = Date.now(); logMsg(`Achievement: ${a.name}. ${a.desc}`, "great"); got.push(a.name); }
+  if (got.length) { sfxEvt("achieve"); notify(got.length > 1 ? got.length + " achievements" : "Achievement", got.length > 2 ? got.slice(0, 2).join(", ") + " and more" : got.join(", ")); }
 }
 
 /* ---------- player actions ---------- */

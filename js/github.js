@@ -67,7 +67,8 @@ async function ghLoad() {
   }
 }
 function saveEnvelope() {
-  return { app: "synapse-inc", format: 1, savedAt: Date.now(), device: deviceName(), summary: saveSummary(), state: S };
+  /* the notebook is trimmed so a save fits in the request a browser allows while the page is closing */
+  return { app: "synapse-inc", format: 1, savedAt: Date.now(), device: deviceName(), summary: saveSummary(), state: Object.assign({}, S, { log: S.log.slice(0, 60) }) };
 }
 function saveSummary() {
   if (!S) return "";
