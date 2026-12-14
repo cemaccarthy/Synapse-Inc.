@@ -727,7 +727,7 @@ PAGE_R.settings = {
         ${row("Effects volume", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.vol}" data-chg="vol" style="width:160px">`)}
         ${row("Music", "Tracks from the music folder of the game's GitHub repository, shuffled: every track plays before any repeats. Only plays while you're playing.", pref("music"))}
         ${row("Music volume", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.musicVol}" data-chg="musicVol" style="width:160px">`)}
-        ${row("Now playing", "", `<div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><span class="small mono" style="text-align:right">${PB.t(() => musicNow())}</span><button class="btn sm" data-act="musicskip" title="Next track">Skip</button><button class="btn sm ghost" data-act="musicrefresh" title="Look for newly uploaded tracks">Refresh</button></div>`)}
+        ${row("Music player", "", `<div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><span class="small mono" style="text-align:right">${PB.t(() => musicNow())}</span><button class="btn sm" data-act="musicskip" title="Next track">Skip</button><button class="btn sm ghost" data-act="musicrefresh" title="Look for newly uploaded tracks">Refresh</button></div>`)}
         ${row("Lightbulb hum", "The faint hum of the lab's lights. Only plays while you're playing.", pref("ambience"))}
         ${row("Hum level", "", `<input type="range" min="0" max="1" step="0.05" value="${PREFS.ambVol}" data-chg="ambVol" style="width:160px">`)}
         ${row("Test", "", `<div class="row">${["pipette","buy","research","approve","alert","shift"].map(k => `<button class="btn sm" data-act="testsfx" data-arg="${k}">${k}</button>`).join("")}</div>`)}</div>`;

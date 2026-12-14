@@ -55,9 +55,6 @@ async function musicLoadList(force) {
   try { MUSIC.list = await MUSIC.loading; } finally { MUSIC.loading = null; }
   return MUSIC.list;
 }
-function trackTitle(name) {
-  return String(name || "").replace(MUSIC_EXT, "").replace(/^\s*\d{1,3}\s*[-_.)]\s*/, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim() || name;
-}
 
 /* ---------- shuffle without repeats ---------- */
 function loadBag() { try { return JSON.parse(localStorage.getItem(MUSIC_BAG) || "null") || { left: [], last: null }; } catch (e) { return { left: [], last: null }; } }
@@ -170,5 +167,6 @@ function musicNow() {
   if (MUSIC.status) return MUSIC.status;
   if (!MUSIC.list) return "Looking for music…";
   if (!MUSIC.list.length) return "No tracks yet: upload audio files to the music folder";
-  return MUSIC.cur ? trackTitle(MUSIC.cur) : "Paused";
+  /* track names are never shown in the game */
+  return MUSIC.cur ? `Playing · ${MUSIC.list.length} track${MUSIC.list.length === 1 ? "" : "s"} in the shuffle` : "Paused";
 }
